@@ -52,6 +52,7 @@ interface Producto {
   stock_actual: number
   modalidad_produccion?: string
   imagen_url?: string
+  foto_oficial_url?: string
   descripcion?: string
 }
 
@@ -686,6 +687,24 @@ export default function PortalMayoristas({ params }: { params: { token: string }
                         sinStock ? 'opacity-60 border-gray-100' : 'border-transparent'
                       }`}
                     >
+                      {/* Vitrina: foto solo para presentaciones retail con etiqueta.
+                          Los formatos HORECA / a granel van sin foto (recuadro limpio). */}
+                      {prod.foto_oficial_url ? (
+                        <div className="w-full aspect-[4/3] bg-white border-b border-gray-100 flex items-center justify-center p-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={prod.foto_oficial_url}
+                            alt={prod.nombre}
+                            loading="lazy"
+                            className="max-w-full max-h-full object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-full aspect-[4/3] bg-gray-50 border-b border-gray-100 flex flex-col items-center justify-center text-center px-3">
+                          <span className="text-[var(--bx-primary)] text-xs font-semibold opacity-70">Formato HORECA · a granel</span>
+                          <span className="text-gray-400 text-[11px] mt-0.5">Sin foto</span>
+                        </div>
+                      )}
                       <div className="p-4 flex flex-col flex-1">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
