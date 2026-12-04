@@ -114,7 +114,17 @@ export async function POST(req: NextRequest) {
         const efectivo = texto.trim() || 'hola' // mensaje no-texto → saludo/ayuda
         const respuesta = await generarRespuesta(efectivo, { pedido })
 
-        await enviarWhatsApp(from, respuesta.texto)
+        const envio = await enviarWhatsApp(from, respuesta.texto)
+        if (!envio.ok) {
+          // Observabilidad: un envío fallido NO debe ser invisible. Logueamos
+          // el status + el mensaje de error de Meta (ej. 190 token, 131030
+          // destinatario) sin romper el flujo; igual devolvemos 200.
+          console.error('[whatsapp/webhook] envio NO ok:', {
+            status: envio.status,
+            error: envio.error,
+            skipped: envio.skipped,
+          })
+        }
         await registrarComunicacion(db, { telefono: from, respuesta })
         if (respuesta.derivarHumano) {
           await registrarAlertaHumano(db, {
