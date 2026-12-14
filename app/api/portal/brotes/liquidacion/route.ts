@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSocioBrotes } from '@/lib/brotes/guard'
 import { leerAcuerdoVigente, reunirVentasBrotes, sumarInversion } from '@/lib/brotes/datos'
-import { costosOperativosDelPeriodo } from '@/lib/brotes/costos'
+import { resolverDeducciones } from '@/lib/brotes/deducciones'
 import { calcularReparto } from '@/lib/brotes/reparto'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // GET /api/portal/brotes/liquidacion?desde&hasta
-// El motor 70/30 materializado para el período: cascada completa, reparto y
-// transferencia estimada al socio, con el desglose de deducciones. SOLO-LECTURA
-// (el socio observa; no aprueba ni transfiere). Las deducciones salen del
-// acuerdo (cargadas a mano hasta registrar comisión MP / despacho real).
+// El motor 70/30 materializado para el período: cascada, reparto y transferencia
+// estimada al socio. SOLO-LECTURA (el socio observa; no aprueba ni transfiere).
+//
+// Las deducciones tienen ESTADO (pendiente/no_aplicable/estimado/confirmado). Si
+// falta alguna OBLIGATORIA por confirmar, la liquidación es PROVISIONAL: se puede
+// ver, pero NO se puede aprobar ni pagar. NUNCA se asume 0 para una obligatoria
+// desconocida.
 export async function GET(req: NextRequest) {
   const { esSocio, db } = await getSocioBrotes()
   if (!esSocio) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
@@ -22,20 +25,25 @@ export async function GET(req: NextRequest) {
   const acuerdo = await leerAcuerdoVigente(db)
   const agg = await reunirVentasBrotes(db, { desde, hasta, acuerdo })
   const inv = await sumarInversion(db, { desde, hasta })
-  const costos = costosOperativosDelPeriodo(agg, acuerdo)
+  const ded = await resolverDeducciones(db, { desde, hasta, ventasElegibles: agg.ventasElegiblesMonto })
 
+  // Costos operativos = SOLO lo conocido (estimado/confirmado). Lo desconocido no suma.
   const reparto = calcularReparto({
     ventasElegibles: agg.ventasElegiblesMonto,
-    costosOperativos: costos.total,
+    costosOperativos: ded.totalConocido,
     inversionCompartida: inv.total,
     pctSocio: acuerdo.pctSocio,
     modalidad: acuerdo.modalidad,
     fraccionAporteSocio: acuerdo.fraccionAporteSocio,
   })
 
+  const estado = ded.provisional ? 'provisional' : 'completa'
+
   return NextResponse.json({
     ok: true,
     periodo: { desde, hasta },
+    estado,                      // 'provisional' | 'completa'
+    puedeAprobar: !ded.provisional,  // informativo: el socio nunca aprueba
     acuerdo: {
       pctSocio: acuerdo.pctSocio,
       modalidad: acuerdo.modalidad,
@@ -62,12 +70,17 @@ export async function GET(req: NextRequest) {
       recuperacionSocio: reparto.recuperacionSocio,
       transferenciaSocio: reparto.transferenciaSocio,
     },
-    deducciones: costos,
+    deducciones: {
+      lineas: ded.lineas,          // por tipo: estado + monto + si bloquea
+      totalConocido: ded.totalConocido,
+      obligatoriasPendientes: ded.obligatoriasPendientes,
+    },
     enPerdida: reparto.enPerdida,
     advertencias: [
-      !inv.total && !agg.ventasElegiblesMonto ? 'Aún no hay datos del período: se muestran ceros.' : null,
-      (acuerdo.deducciones?.comision_mp_pct == null) ? 'Comisión MercadoPago no cargada (hoy no se registra). Cárgala en el acuerdo para un cálculo real.' : null,
-      (acuerdo.deducciones?.despacho_total == null) ? 'Costo real de despacho no cargado (hoy solo se cobra al cliente). Cárgalo en el acuerdo.' : null,
+      ded.provisional
+        ? `Liquidación PROVISIONAL: faltan deducciones obligatorias por confirmar (${ded.obligatoriasPendientes.join(', ')}). No se puede aprobar ni pagar.`
+        : null,
+      !inv.total && !agg.ventasElegiblesMonto ? 'Aún no hay datos del período.' : null,
     ].filter(Boolean),
   })
 }

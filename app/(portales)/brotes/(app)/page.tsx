@@ -18,6 +18,7 @@ interface Resumen {
     gananciaNetaSocio: number
     totalEstimadoLiquidacion: number
     enPerdida: boolean
+    liquidacionProvisional: boolean
   }
   acuerdo: { pctSocio: number; modalidad: string; definicionClienteNuevo: string; hayAcuerdoCargado: boolean }
 }
@@ -87,7 +88,10 @@ export default function ResumenPage() {
             <div className="flex items-end justify-between">
               <div>
                 <p className="text-3xl font-extrabold">{clp(data.kpis.totalEstimadoLiquidacion)}</p>
-                <p className="text-xs text-white/70 mt-0.5">A transferir este período (estimado)</p>
+                <p className="text-xs text-white/70 mt-0.5">
+                  A transferir este período (estimado)
+                  {data.kpis.liquidacionProvisional && <span className="text-amber-200"> · provisional</span>}
+                </p>
               </div>
               <div className="text-right text-xs text-white/70">
                 <p>Utilidad elegible</p>

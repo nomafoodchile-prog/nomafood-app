@@ -1,5 +1,6 @@
 import { getServerSupabase } from '@/lib/supabase/auth-server'
 import { createServerClient } from '@/lib/supabase/server'
+import { ROL_SOCIO, MARCA_BROTES_LIKE, esRolSocio, decidirAccesoSocio } from './guard-core'
 
 // ════════════════════════════════════════════════════════════════════════
 //  Candado del portal del SOCIO (Brotes CRM) — se fuerza EN EL SERVIDOR.
@@ -17,11 +18,9 @@ import { createServerClient } from '@/lib/supabase/server'
 //  brotes/*, solo-lectura, que devuelven agregados autorizados.
 // ════════════════════════════════════════════════════════════════════════
 
-/** Rol del socio digital. Deliberadamente fuera de CENTRAL_ROLES. */
-export const ROL_SOCIO = 'SocioBrotes'
-
-/** Alcance de marca del socio: solo productos/ventas de las marcas Brotes. */
-export const MARCA_BROTES_LIKE = 'Brotes%'
+// La lógica PURA de autorización vive en ./guard-core (sin imports de app), para
+// poder testearla con `node --test` sin resolver el alias '@/' ni una sesión real.
+export { ROL_SOCIO, MARCA_BROTES_LIKE, esRolSocio, decidirAccesoSocio }
 
 export interface SocioCtx {
   userId: string | null
@@ -39,6 +38,6 @@ export async function getSocioBrotes(): Promise<SocioCtx> {
   if (!user) return { userId: null, esSocio: false, db }
   const { data: profile } = await db
     .from('profiles').select('role').eq('id', user.id).maybeSingle()
-  const esSocio = String(profile?.role || '') === ROL_SOCIO
+  const { esSocio } = decidirAccesoSocio({ userId: user.id, role: profile?.role as string | null })
   return { userId: user.id, esSocio, db }
 }

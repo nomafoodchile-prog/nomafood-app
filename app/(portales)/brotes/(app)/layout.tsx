@@ -3,13 +3,19 @@
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { LayoutDashboard, Target, Scale, LogOut, Loader2, Sprout } from 'lucide-react'
+import { LayoutDashboard, Users, MessagesSquare, Megaphone, Images, Wallet, Scale, LogOut, Loader2, Sprout } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 
+// 7 secciones del portal (IA del MVP 2). Las marcadas `pronto` están diseñadas
+// pero aún NO habilitadas: muestran un panel "pendiente de habilitación".
 const NAV = [
   { href: '/brotes', label: 'Resumen', icon: LayoutDashboard },
-  { href: '/brotes/conversiones', label: 'Conversiones', icon: Target },
-  { href: '/brotes/liquidacion', label: 'Liquidación', icon: Scale },
+  { href: '/brotes/clientes', label: 'Clientes', icon: Users },
+  { href: '/brotes/conversaciones', label: 'Conversaciones', icon: MessagesSquare, pronto: true },
+  { href: '/brotes/campanas', label: 'Campañas', icon: Megaphone, pronto: true },
+  { href: '/brotes/contenido', label: 'Contenido', icon: Images, pronto: true },
+  { href: '/brotes/inversion', label: 'Inversión', icon: Wallet },
+  { href: '/brotes/liquidacion', label: 'Liquidaciones', icon: Scale },
 ]
 
 // Guard de cliente: solo chequea que haya sesión (igual que el portal chofer).
@@ -69,20 +75,23 @@ export default function BrotesAppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
-      <main className="flex-1 pb-20 max-w-2xl w-full mx-auto">{children}</main>
+      <main className="flex-1 pb-28 max-w-2xl w-full mx-auto">{children}</main>
 
       <nav className="fixed bottom-0 inset-x-0 bg-[#1F4D27] text-white border-t border-white/10">
-        <div className="max-w-2xl mx-auto flex justify-around py-2.5 px-2">
+        <div className="max-w-2xl mx-auto grid grid-cols-4 gap-y-1 py-2 px-1">
           {NAV.map(item => {
             const active = isActive(item.href)
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center gap-1 text-[11px] ${active ? 'text-[#F8EDD9] font-semibold' : 'text-white/60'}`}
+                className={`relative flex flex-col items-center gap-0.5 py-1 text-[10px] ${active ? 'text-[#F8EDD9] font-semibold' : 'text-white/60'}`}
               >
-                <item.icon size={21} />
-                {item.label}
+                <item.icon size={19} />
+                <span className="leading-tight">{item.label}</span>
+                {item.pronto && (
+                  <span className="absolute top-0 right-2 w-1.5 h-1.5 rounded-full bg-[#e0b24a]" title="Pendiente de habilitación" />
+                )}
               </Link>
             )
           })}

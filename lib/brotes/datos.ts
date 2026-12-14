@@ -54,6 +54,7 @@ export interface VentaBrotes {
 export interface AgregadosBrotes {
   desde: string | null
   hasta: string | null
+  ventasTodas: VentaBrotes[]          // histórico completo con flags (para clasificar clientes)
   ventasPeriodo: VentaBrotes[]        // todas las ventas verificadas Brotes del período
   conversiones: VentaBrotes[]         // elegibles: 1ª compra + atribuida al socio, en período
   clientesNuevos: number
@@ -247,6 +248,7 @@ export async function reunirVentasBrotes(
 
   return {
     desde, hasta,
+    ventasTodas: ventas,
     ventasPeriodo, conversiones,
     clientesNuevos, clientesRecurrentes,
     ventasVerificadasMonto, ventasElegiblesMonto, cogsEstimadoElegible,

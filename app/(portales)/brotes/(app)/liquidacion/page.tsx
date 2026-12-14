@@ -1,13 +1,21 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Info } from 'lucide-react'
+import { Loader2, Info, Lock } from 'lucide-react'
 import { clp, pct, rangoPreset } from '@/lib/brotes/formato'
 import PeriodoTabs from '../PeriodoTabs'
+import { EstadoBadge } from '../_ui'
 
 type PresetKey = 'mes' | 'mes_pasado' | 'anio' | 'todo'
 
+interface LineaDeduccion {
+  codigo: string; nombre: string; obligatoria: boolean
+  estado: 'pendiente' | 'no_aplicable' | 'estimado' | 'confirmado'
+  montoCLP: number; bloquea: boolean
+}
 interface Liquidacion {
+  estado: 'provisional' | 'completa'
+  puedeAprobar: boolean
   acuerdo: { pctSocio: number; modalidad: string; fraccionAporteSocio: number; hayAcuerdoCargado: boolean }
   cascada: {
     ventasElegibles: number; costosOperativos: number; margenAntesMarketing: number
@@ -18,9 +26,16 @@ interface Liquidacion {
     modalidad: string; parteInversionSocio: number; anticipoSocio: number
     recuperacionSocio: number; transferenciaSocio: number
   }
-  deducciones: { total: number; cogsEstimado: number; comisionPasarela: number; despacho: number; manuales: number }
+  deducciones: { lineas: LineaDeduccion[]; totalConocido: number; obligatoriasPendientes: string[] }
   enPerdida: boolean
   advertencias: string[]
+}
+
+const ESTADO_DED: Record<string, { txt: string; cls: string }> = {
+  pendiente:    { txt: 'Pendiente',    cls: 'bg-[#fdf3e3] text-[#b5721a]' },
+  no_aplicable: { txt: 'No aplica',    cls: 'bg-[#f1efe8] text-[#7a7466]' },
+  estimado:     { txt: 'Estimado',     cls: 'bg-[#eef2ff] text-[#4f46e5]' },
+  confirmado:   { txt: 'Confirmado',   cls: 'bg-[#eaf2ec] text-[#307139]' },
 }
 
 const MODALIDAD_LABEL: Record<string, string> = {
@@ -57,9 +72,16 @@ export default function LiquidacionPage() {
 
   return (
     <div className="p-4 space-y-5">
-      <div>
-        <h1 className="text-lg font-bold text-[#1F4D27]">Reparto &amp; Liquidación</h1>
-        <p className="text-sm text-[#5b6b60]">Cómo se calcula tu 30%, paso a paso.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-[#1F4D27]">Reparto &amp; Liquidación</h1>
+          <p className="text-sm text-[#5b6b60]">Cómo se calcula tu 30%, paso a paso.</p>
+        </div>
+        {d && !loading && (
+          <div className="mt-1 shrink-0">
+            <EstadoBadge estado={d.estado === 'provisional' ? 'provisional' : 'real'} texto={d.estado === 'provisional' ? 'Provisional' : 'Completa'} />
+          </div>
+        )}
       </div>
 
       <PeriodoTabs value={preset} onChange={setPreset} />
@@ -69,23 +91,45 @@ export default function LiquidacionPage() {
 
       {d && !loading && (
         <>
+          {/* Aviso de liquidación provisional (no se puede aprobar ni pagar) */}
+          {d.estado === 'provisional' && (
+            <div className="flex items-start gap-2.5 bg-[#fdf3e3] border border-[#f0e4c8] rounded-xl px-3.5 py-3 text-xs text-[#8a6d2a]">
+              <Lock size={16} className="mt-0.5 shrink-0" />
+              <div>
+                <p className="font-semibold">Liquidación provisional</p>
+                <p className="mt-0.5">Faltan deducciones obligatorias por confirmar, así que este cálculo es estimado y <strong>no se puede aprobar ni pagar</strong> todavía. Un valor desconocido nunca se asume en cero.</p>
+              </div>
+            </div>
+          )}
+
           {/* Cascada */}
           <div className="bg-white rounded-2xl border border-[#e4e0d4] overflow-hidden">
             <Fila label="Ventas netas elegibles" value={clp(d.cascada.ventasElegibles)} />
-            <Fila label="− Costos operativos" value={`−${clp(d.cascada.costosOperativos)}`} muted />
+            <Fila label="− Costos operativos (conocidos)" value={`−${clp(d.cascada.costosOperativos)}`} muted />
             <Fila label="= Margen antes de marketing" value={clp(d.cascada.margenAntesMarketing)} strong />
             <Fila label="− Inversión compartida" value={`−${clp(d.cascada.inversionCompartida)}`} muted />
             <Fila label="= Resultado distribuible" value={clp(d.cascada.resultadoDistribuible)} total />
           </div>
 
-          {/* Desglose de costos */}
-          <details className="bg-white rounded-2xl border border-[#e4e0d4] px-4 py-3">
-            <summary className="text-xs font-semibold text-[#5b6b60] cursor-pointer">Desglose de costos operativos</summary>
-            <div className="mt-2 space-y-1 text-xs text-[#5b6b60]">
-              <Mini label="COGS estimado (costo producto)" value={clp(d.deducciones.cogsEstimado)} />
-              <Mini label="Comisión pasarela" value={clp(d.deducciones.comisionPasarela)} />
-              <Mini label="Despacho real" value={clp(d.deducciones.despacho)} />
-              <Mini label="Otros cargados a mano" value={clp(d.deducciones.manuales)} />
+          {/* Desglose de deducciones con ESTADO */}
+          <details className="bg-white rounded-2xl border border-[#e4e0d4] px-4 py-3" open={d.estado === 'provisional'}>
+            <summary className="text-xs font-semibold text-[#5b6b60] cursor-pointer">Deducciones y su estado</summary>
+            <div className="mt-2.5 space-y-2">
+              {d.deducciones.lineas.map(l => {
+                const e = ESTADO_DED[l.estado]
+                return (
+                  <div key={l.codigo} className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs text-[#1c2b22] truncate">{l.nombre}{l.obligatoria && <span className="text-[#b5721a]"> *</span>}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs tabular-nums text-[#1c2b22]">{l.estado === 'estimado' || l.estado === 'confirmado' ? clp(l.montoCLP) : '—'}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${e.cls}`}>{e.txt}</span>
+                    </div>
+                  </div>
+                )
+              })}
+              <p className="text-[11px] text-[#5b6b60] pt-1">* obligatoria. Solo suman al costo las deducciones estimadas o confirmadas; las pendientes no se inventan.</p>
             </div>
           </details>
 
@@ -110,7 +154,7 @@ export default function LiquidacionPage() {
               <Mini label="+ Recuperación de tu aporte" value={clp(d.liquidacionSocio.recuperacionSocio)} />
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-[#e4e0d4]">
-              <span className="text-sm font-bold text-[#1F4D27]">A transferir</span>
+              <span className="text-sm font-bold text-[#1F4D27]">A transferir {d.estado === 'provisional' && <span className="text-[11px] font-normal text-[#b5721a]">(estimado)</span>}</span>
               <span className="text-2xl font-extrabold text-[#307139]">{clp(d.liquidacionSocio.transferenciaSocio)}</span>
             </div>
             <p className="text-[11px] text-[#5b6b60]">Solo observas: la empresa aprueba y transfiere. La inversión nunca se descuenta dos veces.</p>

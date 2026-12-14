@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSocioBrotes } from '@/lib/brotes/guard'
 import { leerAcuerdoVigente, reunirVentasBrotes, sumarInversion } from '@/lib/brotes/datos'
 import { calcularReparto } from '@/lib/brotes/reparto'
-import { costosOperativosDelPeriodo } from '@/lib/brotes/costos'
+import { resolverDeducciones } from '@/lib/brotes/deducciones'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,10 +22,10 @@ export async function GET(req: NextRequest) {
   const agg = await reunirVentasBrotes(db, { desde, hasta, acuerdo })
   const inv = await sumarInversion(db, { desde, hasta })
 
-  const costos = costosOperativosDelPeriodo(agg, acuerdo)
+  const ded = await resolverDeducciones(db, { desde, hasta, ventasElegibles: agg.ventasElegiblesMonto })
   const reparto = calcularReparto({
     ventasElegibles: agg.ventasElegiblesMonto,
-    costosOperativos: costos.total,
+    costosOperativos: ded.totalConocido,
     inversionCompartida: inv.total,
     pctSocio: acuerdo.pctSocio,
     modalidad: acuerdo.modalidad,
@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
       gananciaNetaSocio: reparto.gananciaNetaSocio,
       totalEstimadoLiquidacion: reparto.transferenciaSocio,
       enPerdida: reparto.enPerdida,
+      liquidacionProvisional: ded.provisional,
     },
     acuerdo: {
       pctSocio: acuerdo.pctSocio,
