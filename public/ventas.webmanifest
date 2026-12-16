@@ -1,0 +1,2 @@
+{ "id": "/ventas", "name": "Brotes Asiáticos Ventas", "short_name": "Brotes Ventas", "start_url": "/ventas", "scope": "/ventas", "display": "standalone", "lang": "es-CL", "background_color": "#FAF9F5", "theme_color": "#1F4D27",
+  "icons": [{ "src": "/logos/ventas-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/logos/ventas-512.png", "sizes": "512x512", "type": "image/png" }] }
