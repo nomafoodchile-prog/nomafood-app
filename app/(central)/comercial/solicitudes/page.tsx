@@ -81,7 +81,7 @@ export default function SolicitudesAcceso() {
         const marcaNom = (sel?.origen || '').toLowerCase().includes('brotes') ? 'BROTES ASIÁTICOS' : 'NOMMA FOOD'
         const wa = telefono && d.link ? `https://wa.me/${telefono.replace(/[^0-9]/g, '')}?text=${encodeURIComponent('¡Hola! Tu cuenta del Portal Mayorista ' + marcaNom + ' ya está lista. Crea tu contraseña aquí: ' + d.link)}` : null
         setAcceso({ email: d.email, emailSent: d.emailSent, link: d.link, waLink: wa })
-      }
+      } else alert(d.error || 'No se pudo crear la cuenta.')
       await cargar(); await recargarEventos(requestId)
     } catch { /* nada */ }
     setBusy(false)

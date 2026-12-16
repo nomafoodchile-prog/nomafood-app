@@ -1,5 +1,10 @@
 # COMPLETED — entregas con evidencia
 
+## 2026-12-16 — Seguridad: accesos y precios mayoristas (rama `fix/seguridad-accesos-precios`, NO desplegada)
+- `api/mayoristas/crear-cuenta` y `enviar-acceso` exigen sesión con rol interno (401/403). `reenviar-acceso` y `set-password` no cambian: son públicos a propósito y no entregan enlaces / exigen token de un uso.
+- `api/portal/mayoristas/[token]/pedido`: precio, nombre, SKU y unidad salen de `products`; del navegador solo se usan `producto_id` y `cantidad`. Firma y respuesta iguales.
+- Evidencia: `node supabase/test/seguridad-mayoristas/pruebas.mjs` → 48/48 (el código anterior: 15/48). `tsc` y `next build` sin errores. Compatible con `feature/portal-ventas` (unión probada).
+
 ## 2026-11-20 — Fase Cero SaaS (memoria + auditoría)
 - **A/B** Comparación de ramas + fuente canónica (`feature/portal-chofer`). Evidencia: `git worktree list`, `git rev-list` (fresh 0↑/44↓). Detalle en `SESSION_HANDOFF.md`.
 - **F** Capa de memoria creada: `CLAUDE.md`, `project/{ACTIVE_TASK,BACKLOG,BLOCKERS,SESSION_HANDOFF,COMPLETED}.md`. Conectada a los 64 docs sin duplicar.

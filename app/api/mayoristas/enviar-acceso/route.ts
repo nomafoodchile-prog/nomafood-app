@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
+import { getCentralUser } from '@/lib/central/guard'
 
 export const runtime = 'nodejs'
 
@@ -9,6 +10,11 @@ function real(v?: string) { return !!v && !/demo|no_enviar|xxx/i.test(v) }
 // Email vía Resend (automático) + WhatsApp Business API (si hay token);
 // siempre devuelve el link y un wa.me de un toque como respaldo.
 export async function POST(req: NextRequest) {
+  // /api es público en el middleware: la sesión y el rol se validan AQUÍ.
+  const sesion = await getCentralUser()
+  if (!sesion.userId) return NextResponse.json({ error: 'Inicia sesión en la Central' }, { status: 401 })
+  if (!sesion.isAdmin) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+
   let body: { mayorista_id?: string; request_id?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Solicitud inválida' }, { status: 400 }) }
   if (!body.mayorista_id) return NextResponse.json({ error: 'Falta el cliente' }, { status: 400 })

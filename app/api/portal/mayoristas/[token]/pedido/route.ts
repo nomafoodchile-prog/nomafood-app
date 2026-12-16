@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import { DATOS_TRANSFERENCIA } from '@/lib/transferencia'
 
+const ES_UUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/
+const TIPOS_INTERNOS = ['materia_prima', 'envase_insumo', 'preelaboracion']
+const MAX_CANTIDAD = 100000
+
 // POST /api/portal/mayoristas/[token]/pedido
 // Crea un pedido y genera la preferencia de pago en Mercado Pago
 export async function POST(
@@ -11,7 +15,7 @@ export async function POST(
   try {
     const supabase = createServerClient()
     const body = await req.json()
-    // body.items = [{ producto_id, producto_nombre, producto_sku, cantidad, precio_lista, unidad }]
+    // body.items = [{ producto_id, cantidad }] — cualquier precio, SKU o unidad que llegue se ignora
     // body.notas, body.fecha_entrega_req, body.direccion_entrega
 
     // Validar mayorista
@@ -39,44 +43,77 @@ export async function POST(
       )
     }
 
-    if (!body.items || body.items.length === 0) {
+    if (!Array.isArray(body.items) || body.items.length === 0) {
       return NextResponse.json({ error: 'El carrito está vacío' }, { status: 400 })
     }
 
+    // Del navegador solo se aceptan producto_id y cantidad. Un producto repetido
+    // se suma en una sola línea (si no, cada línea pasaría la validación de stock).
+    const cantidades = new Map<string, number>()
+    const noDisponibles: string[] = []
+    for (const it of body.items) {
+      const cantidad = typeof it?.cantidad === 'string' ? Number(it.cantidad) : it?.cantidad
+      if (!Number.isInteger(cantidad) || cantidad <= 0 || cantidad > MAX_CANTIDAD) {
+        return NextResponse.json({ error: 'Revisa las cantidades: deben ser números enteros mayores a cero.' }, { status: 400 })
+      }
+      const id = String(it.producto_id || '').toLowerCase()
+      if (!ES_UUID.test(id)) { noDisponibles.push(String(it.producto_nombre || 'Producto').slice(0, 80)); continue }
+      cantidades.set(id, (cantidades.get(id) || 0) + cantidad)
+    }
+
+    // Precio, nombre, SKU y unidad salen SIEMPRE de products, con las mismas reglas
+    // del catálogo del portal (GET /api/portal/mayoristas/[token]).
+    const { data: productos, error: prodErr } = await supabase
+      .from('products')
+      .select('id, nombre, sku, unidad, precio, stock_actual, modalidad_produccion, tipo_producto')
+      .in('id', Array.from(cantidades.keys()))
+      .eq('activo', true)
+      .eq('visible_catalogo', true)
+      .eq('marca', (mayorista as { marca?: string }).marca || 'NOMMA FOOD')
+    if (prodErr) throw prodErr
+    const vendibles = new Map((productos || [])
+      .filter((p: any) => !TIPOS_INTERNOS.includes(String(p.tipo_producto)) && Number(p.precio) > 0)
+      .map((p: any) => [String(p.id), p]))
+    for (const it of body.items) {
+      const id = String(it.producto_id || '').toLowerCase()
+      if (cantidades.has(id) && !vendibles.has(id)) noDisponibles.push(String(it.producto_nombre || 'Producto').slice(0, 80))
+    }
+    if (noDisponibles.length) {
+      return NextResponse.json(
+        { error: `Ya no disponible en tu catálogo: ${Array.from(new Set(noDisponibles)).join(', ')}. Quítalo del carrito e intenta de nuevo.` },
+        { status: 409 },
+      )
+    }
+
     // Validar stock disponible ANTES de crear el pedido (evita vender sin stock)
-    const idsStock = body.items.map((i: any) => i.producto_id).filter(Boolean)
-    if (idsStock.length) {
-      const { data: stockRows } = await supabase
-        .from('products')
-        .select('id, nombre, stock_actual, modalidad_produccion')
-        .in('id', idsStock)
-      const stockMap = new Map((stockRows || []).map((p: any) => [p.id, p]))
-      const faltantes: string[] = []
-      for (const it of body.items) {
-        if (!it.producto_id) continue
-        const p = stockMap.get(it.producto_id)
-        // Productos "contra pedido" se producen a pedido → no se limitan por stock.
-        if (p && String(p.modalidad_produccion) === 'contra_pedido') continue
-        const disp = p ? Number(p.stock_actual) : 0
-        if (!p || disp < Number(it.cantidad)) {
-          faltantes.push(`${it.producto_nombre || p?.nombre || 'Producto'} (quedan ${Math.max(0, disp)})`)
-        }
+    const descPct = mayorista.descuento_pct || 0
+    const faltantes: string[] = []
+    const items = Array.from(cantidades, ([id, cantidad]) => {
+      const p = vendibles.get(id)
+      const disp = Number(p.stock_actual) || 0
+      // Productos "contra pedido" se producen a pedido → no se limitan por stock.
+      if (String(p.modalidad_produccion) !== 'contra_pedido' && disp < cantidad) {
+        faltantes.push(`${p.nombre} (quedan ${Math.max(0, disp)})`)
       }
-      if (faltantes.length) {
-        return NextResponse.json(
-          { error: `Sin stock suficiente: ${faltantes.join(', ')}. Ajusta las cantidades e intenta de nuevo.` },
-          { status: 409 },
-        )
+      const precio_lista = Number(p.precio)
+      return {
+        producto_id:     String(p.id),
+        producto_nombre: String(p.nombre),
+        producto_sku:    p.sku || null,
+        unidad:          p.unidad || 'un',
+        cantidad,
+        precio_lista,
+        precio_final:    Number((precio_lista * (1 - descPct / 100)).toFixed(2)),
       }
+    })
+    if (faltantes.length) {
+      return NextResponse.json(
+        { error: `Sin stock suficiente: ${faltantes.join(', ')}. Ajusta las cantidades e intenta de nuevo.` },
+        { status: 409 },
+      )
     }
 
     // Calcular totales
-    const descPct = mayorista.descuento_pct || 0
-    const items = body.items.map((item: any) => ({
-      ...item,
-      precio_final: Number((item.precio_lista * (1 - descPct / 100)).toFixed(2)),
-    }))
-
     const IVA_PCT = 19
     // Pedido mínimo por marca (neto de productos): Brotes $100.000, NOMMA $80.000
     const esBrotes = (mayorista as { marca?: string }).marca === 'Brotes Asiáticos'
