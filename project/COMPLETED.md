@@ -2,6 +2,7 @@
 
 ## 2026-12-16 — Seguridad: costos y márgenes de productos (rama `fix/costos-productos-rol`, NO desplegada, SQL NO aplicado)
 - Costos y márgenes de `products` fuera del alcance del navegador; la ficha se lee por `GET /api/central/productos` con control de rol. Detalle, orden de aplicación y reversa: `supabase/migrations/costos-productos/README.md`.
+- Recetas: costos fuera del navegador y fórmulas cerradas a mayorista y chofer (`0002_restringir_recetas.sql`, ficha por `GET /api/central/recetas`).
 - Evidencia: `supabase/test/costos-productos/pruebas.mjs`, `tsc` y `next build`.
 
 ## 2026-12-16 — Seguridad: accesos y precios mayoristas (rama `fix/seguridad-accesos-precios`, NO desplegada)

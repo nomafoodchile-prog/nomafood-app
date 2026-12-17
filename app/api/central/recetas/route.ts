@@ -1,21 +1,57 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/supabase/auth-server'
 import { createServerClient } from '@/lib/supabase/server'
+import { sinCostos } from '@/lib/central/costos'
 
 export const runtime = 'nodejs'
 
 const CENTRAL_ROLES = ['SuperAdmin', 'Administracion', 'Gerencia', 'EncargadoProduccion']
 
-async function getAuth() {
+async function getAuth(roles = CENTRAL_ROLES) {
   const { data: { user } } = await getServerSupabase().auth.getUser()
   if (!user) return null
   const { data: p } = await createServerClient().from('profiles').select('role').eq('id', user.id).maybeSingle()
   const role = (p?.role as string | undefined) || ''
-  return CENTRAL_ROLES.includes(role) ? { id: user.id, email: user.email ?? null, role } : null
+  return roles.includes(role) ? { id: user.id, email: user.email ?? null, role } : null
 }
 
 type J = Record<string, unknown>
 const num = (v: unknown): number | null => { if (v === '' || v === null || v === undefined) return null; const n = Number(v); return Number.isNaN(n) ? null : n }
+
+// GET ?id=<receta> → { receta, versiones } · GET ?version_id=<versión> → { version, ingredientes, pasos }
+// El navegador no puede leer los costos de recetas (ver supabase/migrations/costos-productos).
+// Armado entra a la Central: ve solo versiones aprobadas y sin costos, como antes.
+export async function GET(req: NextRequest) {
+  const auth = await getAuth([...CENTRAL_ROLES, 'Armado'])
+  if (!auth) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const verCostos = CENTRAL_ROLES.includes(auth.role)
+  const limpiar = (filas: J[] | null) => verCostos ? filas || [] : (filas || []).map(sinCostos)
+  const responder = (d: J) => NextResponse.json({ ...d, verCostos }, { headers: { 'Cache-Control': 'no-store' } })
+  const fallo = () => NextResponse.json({ error: 'No se pudo leer la receta' }, { status: 500 })
+  const db = createServerClient()
+  const id = req.nextUrl.searchParams.get('id'), versionId = req.nextUrl.searchParams.get('version_id')
+
+  if (id) {
+    let q = db.from('receta_versiones').select('*').eq('receta_id', id)
+    if (!verCostos) q = q.eq('estado', 'aprobada')
+    const [rec, vers] = await Promise.all([db.from('recetas').select('*').eq('id', id).maybeSingle(), q.order('version', { ascending: false })])
+    if (rec.error || vers.error) return fallo()
+    if (!rec.data) return NextResponse.json({ error: 'Receta no encontrada' }, { status: 404 })
+    return responder({ receta: rec.data, versiones: limpiar(vers.data) })
+  }
+  if (versionId) {
+    const ver = await db.from('receta_versiones').select('*').eq('id', versionId).maybeSingle()
+    if (ver.error) return fallo()
+    if (!ver.data || (!verCostos && ver.data.estado !== 'aprobada')) return NextResponse.json({ error: 'Versión no encontrada' }, { status: 404 })
+    const [ings, pasos] = await Promise.all([
+      db.from('receta_ingredientes').select('*').eq('version_id', versionId).order('orden'),
+      db.from('receta_pasos').select('*').eq('version_id', versionId).order('orden'),
+    ])
+    if (ings.error || pasos.error) return fallo()
+    return responder({ version: limpiar([ver.data])[0], ingredientes: limpiar(ings.data), pasos: pasos.data || [] })
+  }
+  return NextResponse.json({ error: 'Falta la receta' }, { status: 400 })
+}
 
 export async function POST(req: NextRequest) {
   const auth = await getAuth()

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/supabase/auth-server'
 import { createServerClient } from '@/lib/supabase/server'
+import { sinCostos } from '@/lib/central/costos'
 
 export const runtime = 'nodejs'
 
@@ -78,9 +79,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await createServerClient().from('products').select('*').eq('id', id).maybeSingle()
   if (error) return NextResponse.json({ error: 'No se pudo leer el producto' }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Producto no encontrado' }, { status: 404 })
-  const producto = CENTRAL_ROLES.includes(auth.role)
-    ? data
-    : Object.fromEntries(Object.entries(data).filter(([col]) => !/cost|margen/i.test(col)))
+  const producto = CENTRAL_ROLES.includes(auth.role) ? data : sinCostos(data)
   return NextResponse.json({ producto }, { headers: { 'Cache-Control': 'no-store' } })
 }
 

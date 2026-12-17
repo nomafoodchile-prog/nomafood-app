@@ -1,5 +1,5 @@
-// SOLO PRUEBA LOCAL: quién puede leer costos y márgenes de `products`.
-// Postgres real en memoria (PGlite) con la migración REAL, y la app real (next dev)
+// SOLO PRUEBA LOCAL: quién puede leer costos y márgenes de `products` y de recetas.
+// Postgres real en memoria (PGlite) con las migraciones REALES, y la app real (next dev)
 // conectada a él por un emulador mínimo de PostgREST. No usa .env.local ni producción.
 // Uso: PGLITE_DIR=<…/@electric-sql/pglite/dist> node supabase/test/costos-productos/pruebas.mjs
 //      SERVIR=1 deja la app abierta en http://localhost:3489 para mirarla (cookie en consola).
@@ -16,7 +16,7 @@ const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const COSTOS = ['costo_envase', 'costo_mano_obra', 'costo_receta', 'costo_total', 'margen_bruto']
 const ROLES = { gerencia: 'Gerencia', encargado: 'EncargadoProduccion', armado: 'Armado', mayorista: 'Mayorista', chofer: 'Chofer', operario: 'Operario' }
 const SESION = Object.fromEntries(Object.keys(ROLES).map((k, i) => [k, ID(i + 1)]))
-const P = ID(50)
+const P = ID(50), INSUMO = ID(51), REC = ID(60), V1 = ID(61), V2 = ID(62)   // V1 aprobada, V2 borrador
 
 let n = 0, mal = 0
 const ok = (c, t, extra) => { n++; if (!c) mal++; console.log(`${c ? 'OK   ' : 'FALLA'} ${t}${c ? '' : ' → ' + JSON.stringify(extra)}`) }
@@ -28,6 +28,7 @@ await db.exec(`
   create schema auth; grant usage on schema public, auth to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(nullif(current_setting('request.jwt.claims', true),'')::jsonb->>'sub','')::uuid $$;
+  create function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.jwt.claims', true),'')::jsonb->>'role' $$;
   create table profiles (id uuid primary key, role text not null);
   create function is_admin() returns boolean language sql stable security definer as $$ select exists (select 1 from public.profiles where id = auth.uid() and role in ('SuperAdmin','Gerencia','Administracion')) $$;
   create table products (id uuid primary key default gen_random_uuid(), nombre text not null, sku text unique, descripcion text, categoria text, unidad text,
@@ -37,8 +38,19 @@ await db.exec(`
   create policy products_admin on products for all using (is_admin()) with check (is_admin());`)
 await db.exec(leer('supabase/maestro-productos-p1.sql'))
 await db.exec(leer('supabase/maestro-productos-p15-reglas.sql'))
+await db.exec(leer('supabase/recetas-modulo.sql'))
+const oc = leer('supabase/portal-operario-oc.sql')   // solo las políticas de lectura de recetas
+const politicasAntes = oc.slice(oc.indexOf('drop policy if exists recetas_read_op'), oc.indexOf('-- ── Storage'))
+await db.exec(politicasAntes)
 for (const [k, r] of Object.entries(ROLES)) await db.query('insert into profiles values ($1,$2)', [SESION[k], r])
 await db.query(`insert into products (id,nombre,sku,categoria,unidad,precio,stock_actual,${COSTOS.join()}) values ($1,'Producto ficticio','T-1','Baos','un',10000,5,100,200,300,600,9400)`, [P])
+
+await db.exec(`
+  insert into recetas (id,nombre,codigo,product_id) values ('${REC}','Receta ficticia','R-1','${P}');
+  insert into receta_versiones (id,receta_id,version,estado,rendimiento_cantidad,rendimiento_unidad,tiempo_trabajo_min,operarios_ideal,costo_hora_mo,costo_total_lote,costo_unidad_base)
+    values ('${V1}','${REC}',1,'aprobada',10,'unidad',60,1,4321,8765,876), ('${V2}','${REC}',2,'borrador',10,'unidad',60,1,4321,null,null);
+  update recetas set version_activa_id = '${V1}';
+  insert into receta_pasos (version_id,numero,instruccion) values ('${V1}',1,'Mezclar'),('${V2}',1,'Mezclar');`)
 
 // Igual que PostgREST: rol del token + JWT, dentro de una transacción.
 const como = (rol, uid, q, p = []) => db.transaction(async tx => {
@@ -82,9 +94,46 @@ for (const l of lecturas) for (const quien of Object.keys(ROLES)) {
 }
 ok(lecturas.size >= 10 && !rotas.length, `Las ${lecturas.size} lecturas de productos del navegador siguen funcionando con los 6 roles`, rotas)
 
+console.log('\n— Recetas: base de datos —')
+await db.exec(`insert into products (id,nombre,sku,precio,tipo_producto,visible_catalogo) values ('${INSUMO}','Harina ficticia','I-1',500,'materia_prima',false);
+  insert into receta_ingredientes (version_id,producto_id,cantidad,unidad,costo_unitario_snap,costo_total_snap) values ('${V1}','${INSUMO}',3,'kilo',500,1500),('${V2}','${INSUMO}',3,'kilo',null,null);`)
+const TR = ['recetas', 'receta_versiones', 'receta_pasos', 'receta_ingredientes'], PRODUCEN = ['gerencia', 'encargado', 'armado', 'operario'], FUERA = ['mayorista', 'chofer']
+const CR = { receta_versiones: (await db.query(`select attname from pg_attribute where attrelid = 'receta_versiones'::regclass and attname ~ 'cost'`)).rows.map(x => x.attname), receta_ingredientes: ['costo_unitario_snap', 'costo_total_snap'] }
+ok((await sesion('mayorista', 'select costo_total_lote from receta_versiones'))[0]?.costo_total_lote === '8765' && (await sesion('chofer', 'select cantidad, costo_total_snap from receta_ingredientes')).length === 2, 'ANTES: mayorista y chofer sí leían recetas y sus costos (el problema existe)')
+const foto = async () => JSON.stringify(await Promise.all(TR.map(t => db.query(`select * from ${t} order by id`).then(r => r.rows)))), fotoAntes = await foto()
+await db.exec(`create policy sorpresa on recetas for select using (true)`)
+ok(await db.exec(leer(MIG + '0002_restringir_recetas.sql')).then(() => false, e => /sorpresa/.test(e.message)), 'Si hay una política desconocida que abre las filas, la migración se detiene')
+await db.exec('rollback; drop policy sorpresa on recetas')
+ok((await sesion('mayorista', 'select id from recetas')).length === 1, 'Al detenerse no deja nada a medias')
+await db.exec(leer(MIG + '0002_restringir_recetas.sql')); await db.exec(leer(MIG + '0002_restringir_recetas.sql'))
+ok(await foto() === fotoAntes, 'La migración de recetas se puede correr dos veces y no cambia datos')
+for (const quien of Object.keys(ROLES)) {
+  const r = []
+  for (const [t, cols] of Object.entries(CR)) { r.push(await negado(sesion(quien, `select * from ${t}`))); for (const c of cols) r.push(await negado(sesion(quien, `select ${c} from ${t}`)), await negado(sesion(quien, `select id from ${t} where ${c} > 0`))) }
+  ok(CR.receta_versiones.length === 9 && r.every(Boolean), `${ROLES[quien]}: no lee ni filtra costos de recetas directo desde la base`, r)
+}
+for (const quien of FUERA) ok((await Promise.all(TR.map(t => sesion(quien, `select id from ${t}`)))).every(f => f.length === 0), `${ROLES[quien]}: no ve recetas, ingredientes ni pasos`)
+ok((await Promise.all(TR.map(t => como('anon', null, `select id from ${t}`)))).every(f => f.length === 0), 'Sin sesión: no ve recetas')
+const lr = new Set()
+for (const f of readdirSync(raiz, { recursive: true }).filter(f => /^(app|components|lib)\/.*\.tsx?$/.test(f))) {
+  const s = leer(f); if (!s.includes('supabase/client')) continue
+  for (const m of s.matchAll(/from\('(receta\w*)'\)\s*\.select\('([^']+)'/g)) lr.add(`${f} → ${m[1]} → ${m[2].replace(/,?\s*\w+:\w+(!\w+)?\([^()]*\)/g, '')}`)
+  for (const m of s.matchAll(/:(receta\w+)!\w+\(([^()]+)\)/g)) lr.add(`${f} → ${m[1]} → ${m[2]}`)
+}
+const rr = []
+for (const l of lr) for (const quien of PRODUCEN) { const [, t, cols] = l.split(' → '), f = await sesion(quien, `select ${cols} from ${t}`).catch(e => e.message); if (typeof f === 'string' || !f.length) rr.push([l, quien, f]) }
+ok(lr.size >= 6 && !rr.length, `Las ${lr.size} lecturas de recetas del navegador siguen funcionando para quienes producen (incluye la tarea del Operario)`, rr)
+
 // ── Emulador mínimo de Auth + PostgREST sobre esa base ─────────────
-const TABLAS = ['products', 'profiles', 'catalogos', 'product_audit_log', 'product_price_history']
+const TABLAS = ['recetas', 'receta_versiones', 'receta_ingredientes', 'receta_pasos', 'receta_audit_log', 'products', 'profiles', 'catalogos', 'product_audit_log', 'product_price_history']
 const col = c => { if (!/^[a-z_]+$/.test(c)) throw new Error('columna no válida ' + c); return c }
+// Recursos anidados (alias:tabla!pista(cols)) → subconsulta por la FK, con los permisos del rol.
+const fks = (await db.query(`select conname, conrelid::regclass::text t, confrelid::regclass::text f, a.attname c from pg_constraint join pg_attribute a on a.attrelid = conrelid and a.attnum = conkey[1] where contype = 'f'`)).rows
+const columnas = (t, sel) => !sel || sel === '*' ? '*' : sel.match(/\w+:\w+(!\w+)?\([^()]*\)|[^,]+/g).map(x => {
+  const m = /^(\w+):(\w+?)(?:!(\w+))?\((.*)\)$/.exec(x = x.trim()); if (!m) return col(x)
+  const fk = fks.find(k => k.t === t && k.f === m[2] && (!m[3] || m[3] === k.c || m[3] === k.conname)); if (!fk) throw new Error('relación no emulada ' + x)
+  return `(select row_to_json(x) from (select ${columnas(m[2], m[4])} from ${m[2]} h where h.id = ${t}.${fk.c}) x) as ${m[1]}`
+}).join()
 const servidor = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), trozos = []; for await (const c of req) trozos.push(c)
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, authorization, apikey, content-type, accept-profile, content-profile, prefer, x-client-info, x-supabase-api-version', 'Access-Control-Allow-Methods': '*' }
@@ -100,15 +149,17 @@ const servidor = http.createServer(async (req, res) => {
     for (const [k, v] of u.searchParams) {
       if (['select', 'order', 'limit', 'columns'].includes(k)) continue
       if (v === 'is.null') { cond.push(`${col(k)} is null`); continue }
+      if (v.startsWith('in.')) { vals.push(v.slice(4, -1).split(',').map(x => x.replace(/"/g, ''))); cond.push(`${col(k)}::text = any($${vals.length})`); continue }
       if (!v.startsWith('eq.')) throw new Error('filtro no emulado ' + v)
       vals.push(v.slice(3)); cond.push(`${col(k)}::text = $${vals.length}`)
     }
-    const sel = u.searchParams.get('select'), cols = !sel || sel === '*' ? '*' : sel.split(',').map(col).join(), where = cond.length ? ' where ' + cond.join(' and ') : ''
+    const sel = u.searchParams.get('select'), cols = columnas(t, sel), where = cond.length ? ' where ' + cond.join(' and ') : ''
     const ord = u.searchParams.get('order'), orden = ord ? ' order by ' + ord.split(',').map(o => col(o.split('.')[0]) + (o.includes('.desc') ? ' desc' : '')).join() : ''
-    let q = `select ${cols} from ${t}${where}${orden}`
+    let q = `select ${cols} from ${t}${where}${orden}${u.searchParams.has('limit') ? ' limit ' + Number(u.searchParams.get('limit')) : ''}`
     const fila = Array.isArray(cuerpo) ? cuerpo : [cuerpo], llaves = cuerpo && Object.keys(fila[0]).map(col).join()
     if (cuerpo) vals.push(JSON.stringify(fila))
     if (req.method === 'POST') q = `insert into ${t} (${llaves}) select ${llaves} from json_populate_recordset(null::${t}, $${vals.length}::json)` + (sel ? ` returning ${cols}` : '')
+    if (req.method === 'DELETE') q = `delete from ${t}${where}`
     if (req.method === 'PATCH') q = `update ${t} set (${llaves}) = (select ${llaves} from json_populate_recordset(null::${t}, $${vals.length}::json))${where}`
     const f = await como(rol, uid, q, vals)
     if (!/pgrst\.object/.test(req.headers.accept || '')) return fin(200, f)
@@ -145,6 +196,19 @@ try {
   const cr = await pedir('gerencia', { action: 'create', fields: { nombre: 'Nuevo ficticio', sku: 'T-2', precio: 5000 } }); ok(cr.s === 200 && cr.d.id && (await pedir('gerencia', null, cr.d.id)).s === 200, 'Gerencia: crea un producto y abre su ficha', cr)
   for (const quien of ['mayorista', 'chofer', 'armado']) ok((await pedir(quien, { action: 'update', id: P, fields: { costo_total: 1 } })).s === 403, `${ROLES[quien]}: no puede modificar costos`)
 
+  console.log('\n— Ficha de Recetas (app real) —')
+  const rec = async (quien, q) => { const r = await fetch(`${B}/api/central/recetas?${q}`, { headers: quien ? { cookie: cookie(quien) } : {} }); return { s: r.status, d: await r.json().catch(() => ({})), cache: r.headers.get('cache-control') } }
+  const acc = async (quien, cuerpo) => { const r = await fetch(`${B}/api/central/recetas`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: cookie(quien) }, body: JSON.stringify(cuerpo) }); return { s: r.status, d: await r.json().catch(() => ({})) } }
+  for (const quien of [null, 'mayorista', 'chofer', 'operario']) { const a = await rec(quien, `id=${REC}`), b = await rec(quien, `version_id=${V1}`); ok(a.s === 403 && b.s === 403 && !a.d.receta && !b.d.version, `${quien ? ROLES[quien] : 'Sin sesión'}: receta rechazada (403)`, [a, b]) }
+  for (const quien of ['gerencia', 'encargado']) { const a = await rec(quien, `id=${REC}`), b = await rec(quien, `version_id=${V1}`); ok(a.s === 200 && a.d.versiones.map(v => v.version).join() === '2,1' && Number(b.d.version.costo_hora_mo) === 4321 && Number(b.d.ingredientes[0].costo_total_snap) === 1500 && b.d.pasos.length === 1 && b.cache === 'no-store', `${ROLES[quien]}: receta completa con costos y todas sus versiones`, [a, b]) }
+  const a1 = await rec('armado', `id=${REC}`), a2 = await rec('armado', `version_id=${V1}`), a3 = await rec('armado', `version_id=${V2}`)
+  ok(a1.s === 200 && a1.d.versiones.length === 1 && a2.s === 200 && a2.d.ingredientes.length === 1 && a3.s === 404 && [a1, a2].every(x => !/costo_|margen/.test(JSON.stringify(x.d))), 'Armado: ve la receta aprobada sin costos, no el borrador', [a1, a2, a3])
+  ok((await rec('gerencia', `id=${ID(99)}`)).s === 404 && (await rec('gerencia', '')).s === 400, 'Receta inexistente 404, sin parámetros 400')
+  const gv = await acc('gerencia', { action: 'guardar_version', version_id: V2, fields: { ...(await rec('gerencia', `version_id=${V2}`)).d.version, costo_hora_mo: 5000 } })
+  const ap = await acc('gerencia', { action: 'aprobar', version_id: V2 }), tras = await rec('gerencia', `version_id=${V2}`)
+  ok(gv.s === 200 && ap.s === 200 && Number(tras.d.version.costo_total_lote) === 6500 && tras.d.version.estado === 'aprobada', 'Gerencia: guarda y aprueba; el costo se calcula y congela (3 × 500 + 1 h × 5.000)', [gv, ap, tras])
+  const nv = await acc('gerencia', { action: 'nueva_version', receta_id: REC }); ok(nv.s === 200 && Number((await rec('gerencia', `version_id=${nv.d.version_id}`)).d.version.costo_hora_mo) === 5000, 'Gerencia: crea una versión nueva que conserva el costo hora', nv)
+
   if (process.env.SERVIR) { console.log('\nApp abierta. Cookies:', Object.fromEntries(Object.keys(ROLES).map(q => [q, cookie(q)]))); await new Promise(() => {}) }
 
   console.log('\n— Columnas nuevas y reversa —')
@@ -154,6 +218,9 @@ try {
   ok(await negado(sesion('mayorista', 'select costo_flete from products')) && (await sesion('mayorista', 'select color from products')).length > 0, 'Al volver a correr la migración, la columna normal se abre y la de costo no')
   await db.exec(leer(MIG + '9999_rollback.sql'))
   ok((await sesion('gerencia', 'select * from products')).length > 0 && (await como('anon', null, 'select * from products')).length === 0, 'La reversa devuelve la lectura anterior (select *), y sin sesión sigue sin filas')
+  await db.exec(leer(MIG + '9998_rollback_recetas.sql'))
+  ok((await sesion('mayorista', 'select * from receta_versiones')).length === 1 && (await db.query(`select 1 from pg_policies where policyname like 'receta%_read_op' and qual like '%puede_ver%'`)).rows.length === 0, 'La reversa de recetas devuelve la lectura anterior')
+  await db.exec(leer(MIG + '0002_restringir_recetas.sql')); ok((await sesion('mayorista', 'select id from recetas')).length === 0, 'Y se puede volver a aplicar')
 } catch (e) { mal++; console.log('FALLA prueba interrumpida:', e) }
 console.log(`\n${n - mal}/${n} correctas`)
 app.kill(); servidor.close(); process.exit(mal ? 1 : 0)
