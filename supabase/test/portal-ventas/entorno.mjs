@@ -34,8 +34,7 @@ export async function rpc(db, uid, fn, args = {}, rol) {
   return (await como(db, uid, `select public.${fn}(${k.map((x, i) => `${x} => $${i + 1}`).join(',')}) as r`, v, rol))[0]?.r
 }
 // Datos FICTICIOS de prueba: dos zonas, dos empresas.
-export async function sembrar(db) {
-  await db.exec(`
+export const semilla = () => `
     insert into profiles values ('${ID(2)}','valpo@prueba.local','Vale Valpo','Vendedor'),('${ID(3)}','stgo@prueba.local','Santi Stgo','Vendedor'),
       ('${ID(4)}','sup@prueba.local','Susana Supervisora','Vendedor'),('${ID(5)}','otra@prueba.local','Otra Empresa','Vendedor'),('${ID(6)}','nadie@prueba.local','Sin Acceso','Operario'),('${ID(7)}','otro.vend@prueba.local','Vendedor Otra','Vendedor');
     insert into core_tenant(id,slug,nombre) values ('${ID(90)}','otra','Otra Empresa SpA');
@@ -73,5 +72,9 @@ export async function sembrar(db) {
       ('${ID(65)}','${ID(44)}','MAY-AJENO-65','pagado','pendiente',1,0,1,now(),now());
     insert into mayorista_pedido_items(pedido_id,producto_id,producto_nombre,producto_sku,cantidad,precio_lista,precio_final) values ('${ID(61)}','${ID(31)}','Bao de prueba','T-BAO',10,12000,12000),('${ID(63)}','${ID(32)}','Mechada vegetal de prueba','T-MEC',10,15000,15000);
     insert into pedido_estado_historial(pedido_id,estado_nuevo) values ('${ID(63)}','en_ruta');
-    insert into ven_metas select tenant_id, id, date_trunc('month', now() at time zone 'America/Santiago')::date, 'visitas', 20 from ven_miembros where id='${ID(12)}';`)
-}
+    insert into ven_metas select tenant_id, id, date_trunc('month', now() at time zone 'America/Santiago')::date, 'visitas', 20 from ven_miembros where id='${ID(12)}';`
+export const sembrar = db => db.exec(semilla())
+// Actividades para que agenda y alertas tengan contenido en las pruebas de pantalla.
+export const semillaAgenda = () => `insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(51)}','${ID(12)}','fidelizacion', now()+interval '1 hour' from ven_miembros where id='${ID(12)}';
+  insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(53)}','${ID(12)}','seguimiento', now()-interval '1 day' from ven_miembros where id='${ID(12)}';`
+

@@ -149,7 +149,7 @@ create index idx_ven_cli_fono on public.ven_clientes(tenant_id, public.ven_norm_
 create table public.ven_asignaciones (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null, cliente_id uuid not null, miembro_id uuid not null,
-  desde date not null default current_date, hasta date not null,
+  desde date not null default (now() at time zone 'America/Santiago')::date, hasta date not null,
   motivo text not null, created_by uuid, created_at timestamptz not null default now(),
   check (hasta >= desde),
   foreign key (tenant_id, cliente_id) references public.ven_clientes(tenant_id, id) on delete cascade,

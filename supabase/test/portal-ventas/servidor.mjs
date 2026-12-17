@@ -3,13 +3,11 @@
 // Uso: PGLITE_DIR=… node supabase/test/portal-ventas/servidor.mjs   (puerto 54399)
 import http from 'node:http'
 import { createHmac, randomUUID } from 'node:crypto'
-import { crear, sembrar, rpc, como, ID } from './entorno.mjs'
+import { crear, sembrar, semillaAgenda, rpc, como } from './entorno.mjs'
 
 const PUERTO = 54399, CLAVE = process.env.CLAVE_PRUEBA || 'prueba-local-123', SEC = 'secreto-solo-prueba-local'
 const db = await crear(); await sembrar(db)
-// Actividades ficticias para que la agenda tenga contenido.
-await db.exec(`insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(51)}','${ID(12)}','fidelizacion', now()+interval '1 hour' from ven_miembros where id='${ID(12)}';
-  insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(53)}','${ID(12)}','seguimiento', now()-interval '1 day' from ven_miembros where id='${ID(12)}'`)
+await db.exec(semillaAgenda() + 'create table if not exists ensayo_ventas (creado timestamptz default now())')
 const archivos = new Map(), claves = new Map()
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const sello = c => createHmac('sha256', SEC).update(c).digest('base64url')
@@ -85,6 +83,7 @@ http.createServer(async (req, res) => {
     if (r === '/auth/v1/logout') return fin(204)
     if (r === '/auth/v1/admin/users' && req.method === 'POST') {
       if (quien.role !== 'service_role') return fin(403, { msg: 'no autorizado' })
+      if (json.id && await perfil('id', json.id)) { claves.set(json.id, json.password); return fin(200, usr({ id: json.id, email: json.email })) }
       if (await perfil('email', json.email)) return fin(422, { msg: 'User already registered' })
       const p = { id: randomUUID(), email: json.email }
       await db.query('insert into profiles(id,email) values ($1,$2)', [p.id, p.email]); claves.set(p.id, json.password)

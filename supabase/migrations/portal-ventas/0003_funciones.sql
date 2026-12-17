@@ -866,9 +866,9 @@ begin
     update ven_actividades set miembro_id = m.id where cliente_id = v and estado = 'programada';
   elsif p_que = 'excepcion' then
     perform ven__cliente(yo, (p->>'cliente_id')::uuid);
-    if (p->>'hasta')::date - current_date > 90 then raise exception 'Un acceso excepcional dura máximo 90 días'; end if;
+    if (p->>'hasta')::date - ven__fecha(now()) > 90 then raise exception 'Un acceso excepcional dura máximo 90 días'; end if;
     insert into ven_asignaciones (tenant_id, cliente_id, miembro_id, desde, hasta, motivo, created_by)
-      values (t, (p->>'cliente_id')::uuid, (p->>'miembro_id')::uuid, coalesce((p->>'desde')::date, current_date), (p->>'hasta')::date, p->>'motivo', yo.id) returning id into v;
+      values (t, (p->>'cliente_id')::uuid, (p->>'miembro_id')::uuid, coalesce((p->>'desde')::date, ven__fecha(now())), (p->>'hasta')::date, p->>'motivo', yo.id) returning id into v;
   elsif p_que = 'incorporar' then   -- cliente que ya existe en la Central → cartera
     if not exists (select 1 from mayoristas x join ven_config g on g.tenant_id = t and g.marca = x.marca where x.id = (p->>'mayorista_id')::uuid)
       or exists (select 1 from ven_ficha_v f where f.may_id = (p->>'mayorista_id')::uuid) then raise exception 'Ese cliente no está disponible para incorporar'; end if;

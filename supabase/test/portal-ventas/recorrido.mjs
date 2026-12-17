@@ -1,14 +1,16 @@
 // Prueba de punta a punta en un teléfono simulado (390x844, cámara simulada).
 // Levanta y cierra sola el emulador y la app (requiere `next build` con .env.local de prueba).
+// Contra el Supabase de ensayo: ver supabase/staging/portal-ventas/README.md (variable ENSAYO=1).
 // Uso: PGLITE_DIR=… PUPPETEER=… CHROME=… CAPTURAS=… node recorrido.mjs
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 const raiz = fileURLToPath(new URL('../../../', import.meta.url))
-const hijos = [['supabase/test/portal-ventas/servidor.mjs'], ['node_modules/next/dist/bin/next', 'start', '-p', '3477']].map(a => spawn(process.execPath, a, { cwd: raiz, stdio: ['ignore', 'ignore', 'inherit'] }))
+const S = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://localhost:54399', ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'anon-prueba'
+const hijos = [...(process.env.ENSAYO ? [] : [['supabase/test/portal-ventas/servidor.mjs']]), ['node_modules/next/dist/bin/next', 'start', '-p', '3477']].map(a => spawn(process.execPath, a, { cwd: raiz, stdio: ['ignore', 'ignore', 'inherit'] }))
 process.on('exit', () => hijos.forEach(h => h.kill()))
-for (const u of ['http://localhost:54399/', 'http://localhost:3477/ventas/login']) for (let i = 0; ; i++) { if (await fetch(u).then(() => true, () => false)) break; if (i > 120) throw new Error('No levantó ' + u); await new Promise(r => setTimeout(r, 500)) }
+for (const u of [S, 'http://localhost:3477/ventas/login']) for (let i = 0; ; i++) { if (await fetch(u).then(() => true, () => false)) break; if (i > 120) throw new Error('No levantó ' + u); await new Promise(r => setTimeout(r, 500)) }
 const { default: pp } = await import(pathToFileURL(process.env.PUPPETEER).href)
-const B = 'http://localhost:3477', S = 'http://localhost:54399', CAP = process.env.CAPTURAS, K = 'prueba-local-123'
+const B = 'http://localhost:3477', CAP = process.env.CAPTURAS, K = process.env.CLAVE_PRUEBA || 'prueba-local-123'
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const nav = await pp.launch({ executablePath: process.env.CHROME, headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errores = []; let n = 0, mal = 0
@@ -30,8 +32,8 @@ const buscar = async (p, t) => { await p.waitForSelector('input[type=search]'); 
 const foto = async (p, f) => { if (CAP) { await dormir(450); await p.screenshot({ path: `${CAP}/${f}.png` }) } }
 const ir = (p, r) => p.goto(B + r, { waitUntil: 'domcontentloaded' })
 const api = (p, r, o) => p.evaluate(async (r, o) => { const x = await fetch(r, o); return { s: x.status, t: (await x.text()).slice(0, 300) } }, r, o)
-const token = async c => (await (await fetch(`${S}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: c, password: K }) })).json()).access_token
-const rpc = async (t, f, a = {}) => { const r = await fetch(`${S}/rest/v1/rpc/${f}`, { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify(a) }); return { s: r.status, d: await r.json() } }
+const token = async c => (await (await fetch(`${S}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'content-type': 'application/json' }, body: JSON.stringify({ email: c, password: K }) })).json()).access_token
+const rpc = async (t, f, a = {}) => { const r = await fetch(`${S}/rest/v1/rpc/${f}`, { method: 'POST', headers: { apikey: ANON, authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify(a) }); return { s: r.status, d: await r.json() } }
 
 try {
   const p = await telefono('valpo@prueba.local')
@@ -87,7 +89,7 @@ try {
   ok((await rpc(st, 'ven_pedido', { p_id: ID(63) })).s === 400, 'Pedido ajeno bloqueado')
   ok((await rpc(st, 'ven_indicadores', { p_desde: '2026-01-01', p_hasta: '2026-12-31' })).s === 403, 'Vendedor no accede a indicadores gerenciales')
   ok((await rpc(st, 'ven_motor_diario')).s === 403, 'Motor interno no ejecutable por vendedores')
-  const tb = await fetch(`${S}/rest/v1/ven_clientes?select=*`, { headers: { authorization: `Bearer ${st}` } }); ok(tb.status === 403, 'Lectura directa de tablas bloqueada')
+  const tb = await fetch(`${S}/rest/v1/ven_clientes?select=*`, { headers: { apikey: ANON, authorization: `Bearer ${st}` } }); ok(tb.status === 403, 'Lectura directa de tablas bloqueada')
   const q = await telefono('stgo@prueba.local'); await ver(q, 'Mi cartera'); ok((await api(q, `/api/portal/ventas/evidencia?id=${ev}`)).s === 404, 'Foto ajena: no encontrada')
   ok((await api(q, '/api/portal/ventas/pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cliente_id: ID(51), items: [{ producto_id: ID(31), cantidad: 20 }], idem_key: crypto.randomUUID() }) })).s !== 200, 'No puede crear pedidos para un cliente ajeno')
   ok((await api(q, '/api/central/vendedores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"nombre":"x","email":"x@prueba.local"}' })).s === 403, 'Un vendedor no puede crear accesos')
