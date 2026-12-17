@@ -95,7 +95,7 @@ export function SolicitudForm() {
 
       <label className="flex items-start gap-2 text-sm text-gray-600">
         <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1" />
-        <span>Acepto la <a href="#" className="text-[#c9a24e] underline">política de privacidad</a> y el contacto comercial de NOMMA FOOD.</span>
+        <span>Acepto la <a href="#" className="text-[#c9a24e] underline">política de privacidad</a> y el contacto comercial de Brotes Asiáticos.</span>
       </label>
 
       {err && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</p>}

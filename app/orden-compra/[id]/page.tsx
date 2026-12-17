@@ -29,7 +29,7 @@ export default function OrdenCompraPage({ params }: { params: { id: string } }) 
   if (!data) return <div style={{ padding: 40, fontFamily: 'system-ui', color: '#666' }}>Cargando orden de compra…</div>
 
   const { pedido, items, mayorista, facturacion } = data
-  const marcaKey: 'nomma' | 'brotes' = String(mayorista?.marca || '').toLowerCase().includes('brotes') ? 'brotes' : 'nomma'
+  const marcaKey: 'nomma' | 'brotes' = String(mayorista?.marca || '').toLowerCase().includes('nomma') ? 'nomma' : 'brotes'
   const T = TEMAS[marcaKey]
   const NAVY = T.primary
   const GOLD = T.gold

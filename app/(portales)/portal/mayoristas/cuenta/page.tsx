@@ -28,7 +28,7 @@ export default function CuentaMayorista() {
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [loading, setLoading] = useState(true)
   const [noCuenta, setNoCuenta] = useState(false)
-  const [marcaKey, setMarcaKey] = useState<'nomma' | 'brotes'>('nomma')
+  const [marcaKey, setMarcaKey] = useState<'nomma' | 'brotes'>('brotes')
   const [subiendo, setSubiendo] = useState<string | null>(null)
   const [enviados, setEnviados] = useState<Set<string>>(new Set())
   const [errComp, setErrComp] = useState<Record<string, string>>({})
@@ -56,7 +56,7 @@ export default function CuentaMayorista() {
     const { data: m } = await supabase.from('mayoristas').select('id, nombre, empresa, token, descuento_pct, marca').eq('profile_id', s.session.user.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
     if (!m) { setNoCuenta(true); setLoading(false); return }
     setMay(m as May)
-    setMarcaKey((m as May).marca === 'Brotes Asiáticos' ? 'brotes' : 'nomma')
+    setMarcaKey((m as May).marca === 'NOMMA FOOD' ? 'nomma' : 'brotes')
     const { data: p } = await supabase.from('mayorista_pedidos')
       .select('id, numero_pedido, estado, estado_entrega, total, created_at, fecha_entrega_req')
       .eq('mayorista_id', (m as May).id).order('created_at', { ascending: false }).limit(20)

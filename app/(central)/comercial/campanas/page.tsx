@@ -15,7 +15,7 @@ const TIPOS = ['restaurante', 'universidad', 'minimarket', 'retail', 'oficina']
 const CATEGORIAS = ['pasteleria', 'salados', 'vegano', 'asiatica']
 const SEGMENTOS: [string, string][] = [['todos', 'Todos los mayoristas'], ['activos', 'Mayoristas activos'], ['inactivos', 'Mayoristas inactivos'], ['nuevos', 'Nuevos (30 días)'], ['tipo', 'Por tipo de cliente'], ['categoria', 'Por categoría de compra'], ['minorista', 'Clientes minorista (retail)'], ['importada', 'Lista importada (base cargada)']]
 // Marca de la audiencia: separa NOMMA de Brotes para no mezclar públicos.
-const MARCAS: [string, string][] = [['', 'Todas las marcas'], ['NOMMA FOOD', 'Solo NOMMA FOOD'], ['Brotes Asiáticos', 'Solo Brotes Asiáticos']]
+const MARCAS: [string, string][] = [['', 'Todas las marcas'], ['Brotes Asiáticos', 'Solo Brotes Asiáticos']]
 const ESTADO: Record<string, { l: string; c: string }> = {
   borrador: { l: 'Borrador', c: 'bg-gray-100 text-gray-500' }, programada: { l: 'Programada', c: 'bg-blue-100 text-blue-700' },
   enviada: { l: 'Enviada', c: 'bg-green-100 text-green-700' }, pausada: { l: 'Pausada', c: 'bg-amber-100 text-amber-700' },

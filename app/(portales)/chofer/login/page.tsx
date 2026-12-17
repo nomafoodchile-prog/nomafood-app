@@ -37,7 +37,7 @@ export default function ChoferLoginPage() {
           <div className="w-16 h-16 rounded-2xl bg-[#1b2a4a] flex items-center justify-center mb-4">
             <Sprout className="w-8 h-8 text-[#c9a24e]" />
           </div>
-          <h1 className="text-xl font-bold text-[#1b2a4a] tracking-wide">NOMMA FOOD</h1>
+          <h1 className="text-xl font-bold text-[#1b2a4a] tracking-wide">BROTES ASIÁTICOS</h1>
           <p className="text-sm text-gray-500 mt-1">Portal Chofer</p>
         </div>
 
@@ -49,7 +49,7 @@ export default function ChoferLoginPage() {
               required
               value={email}
               onChange={e => setEmail(e.target.value)}
-              placeholder="chofer@nommafood.cl"
+              placeholder="tu-correo@ejemplo.cl"
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1b2a4a] focus:outline-none focus:ring-2 focus:ring-[#1b2a4a]/10 text-sm"
             />
           </div>
@@ -79,7 +79,7 @@ export default function ChoferLoginPage() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-gray-400 mt-6">Alma Libre Grupo SpA · Nomma Food</p>
+        <p className="text-center text-xs text-gray-400 mt-6">Alma Libre Grupo SpA · Brotes Asiáticos</p>
       </div>
     </div>
   )

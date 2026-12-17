@@ -57,7 +57,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         items: mpItems,
         payer: { name: may?.nombre, email: may?.email || '' },
         external_reference: pedido.id,
-        statement_descriptor: 'NOMMA FOOD',
+        statement_descriptor: 'BROTES ASIATICOS',
         back_urls: {
           success: `${baseUrl}/portal/mayoristas/${token}/confirmacion?pedido=${pedido.id}&status=success`,
           failure: `${baseUrl}/portal/mayoristas/${token}/confirmacion?pedido=${pedido.id}&status=failure`,

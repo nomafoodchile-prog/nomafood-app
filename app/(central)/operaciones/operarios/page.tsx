@@ -345,7 +345,7 @@ function CrearOperarioModal({ onClose, onCreated }: { onClose: () => void; onCre
               <div className="flex justify-between gap-3"><span className="text-gray-500">Contraseña</span><span className="font-semibold text-[#1F4D27]">{creado.password}</span></div>
             </div>
             <button
-              onClick={() => { navigator.clipboard?.writeText(`Portal Operario NOMMA\nEntra en: https://nommafood.cl/operario/login\nCorreo: ${creado.email}\nContraseña: ${creado.password}`); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
+              onClick={() => { navigator.clipboard?.writeText(`Portal Operario Brotes Asiáticos\nEntra en: https://nommafood.cl/operario/login\nCorreo: ${creado.email}\nContraseña: ${creado.password}`); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
               className="w-full flex items-center justify-center gap-2 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
               {copiado ? <><Check size={15} className="text-green-600" /> Copiado</> : <><Copy size={15} /> Copiar credenciales</>}
             </button>

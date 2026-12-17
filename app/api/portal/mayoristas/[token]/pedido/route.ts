@@ -262,7 +262,7 @@ export async function POST(
               email: mayorista.email || '',
             },
             external_reference: pedido.id,
-            statement_descriptor: 'NOMMA FOOD',
+            statement_descriptor: 'BROTES ASIATICOS',
             back_urls: {
               success: `${baseUrl}/portal/mayoristas/${params.token}/confirmacion?pedido=${pedido.id}&status=success`,
               failure: `${baseUrl}/portal/mayoristas/${params.token}/confirmacion?pedido=${pedido.id}&status=failure`,

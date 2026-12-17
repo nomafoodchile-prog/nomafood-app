@@ -14,7 +14,7 @@ const TEMAS = {
 
 export default function LoginMayorista() {
   const router = useRouter()
-  const [marca, setMarca] = useState<'nomma' | 'brotes'>('nomma')
+  const [marca, setMarca] = useState<'nomma' | 'brotes'>('brotes')
   const [modo, setModo] = useState<'login' | 'reset'>('login')
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
@@ -23,7 +23,7 @@ export default function LoginMayorista() {
   const [resetOk, setResetOk] = useState(false)
 
   useEffect(() => {
-    let m: 'nomma' | 'brotes' = 'nomma'
+    let m: 'nomma' | 'brotes' = 'brotes'
     try {
       // 1) El dominio manda: si entra por mayoristas.brotesasiaticos.cl es Brotes, siempre.
       if (window.location.hostname.includes('brotesasiaticos')) {
@@ -31,7 +31,7 @@ export default function LoginMayorista() {
       } else {
         const q = new URLSearchParams(window.location.search).get('marca')
         if (q === 'brotes' || q === 'nomma') { m = q; localStorage.setItem('bma_portal_marca', q) }
-        else if (localStorage.getItem('bma_portal_marca') === 'brotes') { m = 'brotes' }
+        else if (localStorage.getItem('bma_portal_marca') === 'nomma') { m = 'nomma' }
       }
     } catch { /* localStorage puede fallar en modo privado */ }
     setMarca(m)

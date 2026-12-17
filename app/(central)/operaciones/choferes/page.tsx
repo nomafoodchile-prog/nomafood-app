@@ -176,7 +176,7 @@ function CrearChoferModal({ onClose, onCreated }: { onClose: () => void; onCreat
               <div className="flex justify-between gap-3"><span className="text-gray-500">Correo</span><span className="font-semibold text-[#1F4D27] break-all">{creado.email}</span></div>
               <div className="flex justify-between gap-3"><span className="text-gray-500">Contraseña</span><span className="font-semibold text-[#1F4D27]">{creado.password}</span></div>
             </div>
-            <button onClick={() => { navigator.clipboard?.writeText(`Portal Chofer NOMMA\nEntra en: https://nommafood.cl/chofer/login\nCorreo: ${creado.email}\nContraseña: ${creado.password}`); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
+            <button onClick={() => { navigator.clipboard?.writeText(`Portal Chofer Brotes Asiáticos\nEntra en: https://nommafood.cl/chofer/login\nCorreo: ${creado.email}\nContraseña: ${creado.password}`); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
               className="w-full flex items-center justify-center gap-2 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
               {copiado ? <><Check size={15} className="text-green-600" /> Copiado</> : <><Copy size={15} /> Copiar credenciales</>}
             </button>
@@ -259,7 +259,7 @@ function EditarChoferModal({ driver, email, onClose, onDone }: { driver: Row; em
                 <p className="text-gray-600 text-xs">Entrégale estos datos al chofer. Entra en <b>nommafood.cl/chofer/login</b></p>
                 {email ? <div className="flex justify-between gap-3"><span className="text-gray-500">Correo</span><span className="font-semibold text-[#1F4D27] break-all">{email}</span></div> : null}
                 <div className="flex justify-between gap-3"><span className="text-gray-500">Contraseña</span><span className="font-bold text-[#1F4D27]">{nuevaPass}</span></div>
-                <button onClick={() => { navigator.clipboard?.writeText(`Portal Chofer NOMMA\nEntra en: https://nommafood.cl/chofer/login\nCorreo: ${email || ''}\nContraseña: ${nuevaPass}`); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
+                <button onClick={() => { navigator.clipboard?.writeText(`Portal Chofer Brotes Asiáticos\nEntra en: https://nommafood.cl/chofer/login\nCorreo: ${email || ''}\nContraseña: ${nuevaPass}`); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
                   className="w-full flex items-center justify-center gap-2 border border-gray-200 bg-white rounded-xl py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
                   {copiado ? <><Check size={15} className="text-green-600" /> Copiado</> : <><Copy size={15} /> Copiar credenciales</>}
                 </button>

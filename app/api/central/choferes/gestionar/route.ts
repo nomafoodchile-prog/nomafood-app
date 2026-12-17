@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'password') {
-    const nueva = 'nomma' + Math.floor(1000 + Math.random() * 9000)
+    const nueva = 'brotes' + Math.floor(1000 + Math.random() * 9000)
     const { error } = await db.auth.admin.updateUserById(pid, { password: nueva })
     if (error) return NextResponse.json({ error: 'No se pudo resetear la contraseña. ' + error.message }, { status: 500 })
     return NextResponse.json({ ok: true, password: nueva })

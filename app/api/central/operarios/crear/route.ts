@@ -13,8 +13,8 @@ function slug(s: string) {
     .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 24) || 'operario'
 }
 function genPass() {
-  // Clave simple y legible para entregar al trabajador (ej. nomma8421)
-  return 'nomma' + Math.floor(1000 + Math.random() * 9000)
+  // Clave simple y legible para entregar al trabajador (ej. brotes8421)
+  return 'brotes' + Math.floor(1000 + Math.random() * 9000)
 }
 
 // POST /api/central/operarios/crear

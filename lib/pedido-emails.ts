@@ -1,11 +1,11 @@
-// Correos transaccionales de pedidos (NOMMA FOOD) vía Resend.
+// Correos transaccionales de pedidos (Brotes Asiáticos) vía Resend.
 // Envía SOLO desde el dominio verificado nommafood.cl. Reply-To a una casilla real.
 // Nunca lanza: si falta la API key o Resend falla, registra y devuelve {ok:false}.
 
 const RESEND_URL = 'https://api.resend.com/emails'
 
 function fromAddr(): string {
-  return process.env.PEDIDOS_FROM_EMAIL || 'NOMMA FOOD <pedidos@nommafood.cl>'
+  return process.env.PEDIDOS_FROM_EMAIL || 'Brotes Asiáticos <pedidos@nommafood.cl>'
 }
 function replyTo(): string {
   return process.env.PEDIDOS_REPLY_TO || 'brotesladera@gmail.com'
@@ -27,7 +27,7 @@ function esc(s: string): string {
   })
 }
 
-// Envoltura de marca (navy + dorado), inline styles para máxima compatibilidad en clientes de correo.
+// Envoltura de marca (verde + dorado Brotes), inline styles para máxima compatibilidad en clientes de correo.
 function layout(opts: { titulo: string; preheader: string; cuerpo: string }): string {
   const { titulo, preheader, cuerpo } = opts
   return `<!DOCTYPE html>
@@ -36,19 +36,19 @@ function layout(opts: { titulo: string; preheader: string; cuerpo: string }): st
 <span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">${esc(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2ec;padding:24px 12px;"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(27,42,74,0.08);">
-  <tr><td style="background:#1b2a4a;padding:28px 32px;text-align:center;">
-    <div style="font-size:22px;font-weight:800;letter-spacing:2px;color:#ffffff;">NOMMA<span style="color:#c9a24e;">FOOD</span></div>
-    <div style="font-size:11px;letter-spacing:3px;color:#c9a24e;text-transform:uppercase;margin-top:4px;">${esc(titulo)}</div>
+  <tr><td style="background:#143026;padding:28px 32px;text-align:center;">
+    <div style="font-size:22px;font-weight:800;letter-spacing:2px;color:#ffffff;">BROTES<span style="color:#e6b23f;"> ASIÁTICOS</span></div>
+    <div style="font-size:11px;letter-spacing:3px;color:#e6b23f;text-transform:uppercase;margin-top:4px;">${esc(titulo)}</div>
   </td></tr>
   <tr><td style="padding:32px;">${cuerpo}</td></tr>
   <tr><td style="background:#faf8f2;padding:20px 32px;border-top:1px solid #efe9db;text-align:center;">
     <div style="font-size:12px;color:#7a8296;line-height:1.6;">
-      Este es un correo automático de tu pedido en <strong style="color:#1b2a4a;">NOMMA FOOD</strong>.<br>
+      Este es un correo automático de tu pedido en <strong style="color:#143026;">Brotes Asiáticos</strong>.<br>
       ¿Dudas? Responde a este correo y te ayudamos. 🌱
     </div>
   </td></tr>
 </table>
-<div style="max-width:520px;margin-top:14px;font-size:11px;color:#a7adba;">nommafood.cl · Alimentación vegana</div>
+<div style="max-width:520px;margin-top:14px;font-size:11px;color:#a7adba;">brotesasiaticos.cl · Alimentación plant-based</div>
 </td></tr></table>
 </body></html>`
 }

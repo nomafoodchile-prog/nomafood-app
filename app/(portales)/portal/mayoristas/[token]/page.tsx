@@ -385,7 +385,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   /* ════════════════════════════════════════════════════════════
      RENDER: LOADING / ERROR
   ════════════════════════════════════════════════════════════ */
-  const tema = (mayorista?.marca === 'Brotes Asiáticos') ? TEMAS.brotes : TEMAS.nomma
+  const tema = (mayorista?.marca === 'NOMMA FOOD') ? TEMAS.nomma : TEMAS.brotes
   const temaVars = tema.vars as CSSProperties
 
   if (loading) {

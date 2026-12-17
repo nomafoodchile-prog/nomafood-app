@@ -62,7 +62,7 @@ export default function UsuariosPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[#1a1a1a]">Usuarios</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Equipo Noma Food — {usuarios.length} usuarios registrados</p>
+          <p className="text-sm text-gray-500 mt-0.5">Equipo Brotes Asiáticos — {usuarios.length} usuarios registrados</p>
         </div>
         <div className="relative group">
           <button

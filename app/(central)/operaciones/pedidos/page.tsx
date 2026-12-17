@@ -371,7 +371,7 @@ export default function PedidosPage() {
             <p className="text-xs text-gray-500 mb-4">Pedido {linkModal.numero}. Envíale este link al cliente para que pague con tarjeta.</p>
             <div className="bg-gray-50 rounded-xl p-3 text-xs text-gray-700 break-all mb-3">{linkModal.url}</div>
             <button
-              onClick={() => navigator.clipboard?.writeText(`Hola! Aquí puedes completar el pago de tu pedido ${linkModal.numero} en NOMMA FOOD: ${linkModal.url}`)}
+              onClick={() => navigator.clipboard?.writeText(`Hola! Aquí puedes completar el pago de tu pedido ${linkModal.numero} en Brotes Asiáticos: ${linkModal.url}`)}
               className="w-full flex items-center justify-center gap-2 text-sm font-semibold border border-gray-200 rounded-xl py-2.5 text-gray-600 hover:border-[#307139] mb-2">
               <Copy size={14} /> Copiar mensaje para WhatsApp
             </button>

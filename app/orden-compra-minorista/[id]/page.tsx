@@ -28,7 +28,7 @@ export default function OrdenCompraMinoristaPage({ params }: { params: { id: str
   if (!data) return <div style={{ padding: 40, fontFamily: 'system-ui', color: '#666' }}>Cargando orden de compra…</div>
 
   const { pedido, items } = data
-  const marcaKey: 'nomma' | 'brotes' = String(pedido?.marca || '').toLowerCase().includes('brotes') ? 'brotes' : 'nomma'
+  const marcaKey: 'nomma' | 'brotes' = String(pedido?.marca || '').toLowerCase().includes('nomma') ? 'nomma' : 'brotes'
   const T = TEMAS[marcaKey]
   const NAVY = T.primary
   const GOLD = T.gold

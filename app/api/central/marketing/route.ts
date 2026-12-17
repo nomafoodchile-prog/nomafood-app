@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     const c = (body.campana as Row) || {}
     const patch: Row = {
       nombre: S(c.nombre) || 'Campaña sin título', canal: S(c.canal) || 'email', asunto: c.asunto ?? null,
-      preheader: c.preheader ?? null, remitente_nombre: c.remitente_nombre ?? 'NOMMA FOOD', contenido_html: c.contenido_html ?? null,
+      preheader: c.preheader ?? null, remitente_nombre: c.remitente_nombre ?? 'Brotes Asiáticos', contenido_html: c.contenido_html ?? null,
       tipografia: c.tipografia ?? 'Poppins', imagen_url: c.imagen_url ?? null, video_url: c.video_url ?? null,
       boton_texto: c.boton_texto ?? null, boton_url: c.boton_url ?? null, productos: c.productos ?? null,
       cupon_id: c.cupon_id ? String(c.cupon_id) : null, audiencia: c.audiencia ?? null, updated_at: new Date().toISOString(),

@@ -20,7 +20,7 @@ const MODULOS = [
   { k: 'pedidos', label: 'Pedidos', icon: Truck, desc: 'Seguimiento y trazabilidad', on: true },
   { k: 'incidencias', label: 'Incidencias', icon: AlertTriangle, desc: 'Reportes y consultas', on: true },
   { k: 'facturas', label: 'Facturación', icon: Receipt, desc: 'Facturas por pagar', on: true },
-  { k: 'consultas', label: 'Consultas', icon: MessageCircle, desc: 'Preguntas a NOMMA', on: true },
+  { k: 'consultas', label: 'Consultas', icon: MessageCircle, desc: 'Preguntas a la fábrica', on: true },
 ]
 const EST_STOCK: Record<string, { l: string; c: string }> = {
   ok: { l: 'Stock OK', c: 'bg-green-100 text-green-700' }, bajo: { l: 'Bajo', c: 'bg-amber-100 text-amber-700' },
@@ -334,7 +334,7 @@ export default function AldeaDashboard() {
       {/* PRODUCTOS / NUEVA SOLICITUD */}
       {vista === 'pedir' && (
         <div className="px-5 pt-4">
-          <p className="text-sm text-gray-500 mb-3">Catálogo autorizado para Aldea. Elige cuántas cajas necesitas.</p>
+          <p className="text-sm text-gray-500 mb-3">Catálogo autorizado para tu local. Elige cuántas cajas necesitas.</p>
           {stockLoading ? <div className="py-12 text-center"><Loader2 className="w-5 h-5 text-[#1b2a4a] animate-spin mx-auto" /></div>
             : stock.length === 0 ? <div className="bg-white rounded-2xl border border-gray-100 py-12 text-center text-gray-400 text-sm">Sin catálogo autorizado para esta sucursal.</div>
             : [...new Set(stock.map(i => i.categoria || 'Otros'))].map(categoria => (
@@ -555,7 +555,7 @@ export default function AldeaDashboard() {
                   </div>
                   <p className="text-xs text-gray-600">{i.descripcion}</p>
                   <p className="text-[10px] text-gray-400 mt-1">{fFecha(i.created_at)}</p>
-                  {i.respuesta_central && <div className="mt-2 bg-[#faf7ef] border border-[#e7d4a6] rounded-lg p-2.5 text-xs text-[#5a4a24]"><b>NOMMA respondió:</b> {i.respuesta_central}</div>}
+                  {i.respuesta_central && <div className="mt-2 bg-[#faf7ef] border border-[#e7d4a6] rounded-lg p-2.5 text-xs text-[#5a4a24]"><b>La fábrica respondió:</b> {i.respuesta_central}</div>}
                 </div>)})}
             </div>) })()}
         </div>
@@ -583,7 +583,7 @@ export default function AldeaDashboard() {
                   <div className="text-right flex-none"><p className="font-bold text-sm text-[#1a1a1a]">{clp(f.monto)}</p><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${e.c}`}>{e.l}</span></div>
                 </div>)})}
             </div>}
-          <p className="text-[11px] text-gray-400 mt-3">Facturas emitidas por NOMMA FOOD. El pago se coordina con la Central.</p>
+          <p className="text-[11px] text-gray-400 mt-3">Facturas emitidas por Brotes Asiáticos. El pago se coordina con la Central.</p>
         </div>
       )}
     </div>
