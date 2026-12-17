@@ -1,4 +1,4 @@
--- SEGURIDAD · Nadie puede cambiar su propio rol desde el navegador. NO APLICADA.
+-- SEGURIDAD · Nadie puede cambiar su propio rol desde el navegador. APLICADA en producción el 2026-12-16 con autorización de Naty.
 -- Hoy la regla profiles_self_upd deja editar la fila propia, incluida la columna role.
 -- Todas las escrituras legítimas pasan por el servidor (service_role), que no se toca.
 -- No borra ni modifica datos. Reversa: 9999_rollback.sql
