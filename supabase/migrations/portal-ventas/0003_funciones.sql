@@ -112,7 +112,7 @@ begin
   select * into f from ven_ficha_v where id = p_id;
   -- Mismo mensaje exista o no: no se revela nada de carteras ajenas.
   if f.id is null or not ven__ve(yo, f.tenant_id, f.vendedor_id, f.zona_id, f.id) then
-    raise exception 'Cliente no encontrado en tu cartera' using errcode = 'P0002'; end if;
+    raise exception 'Cliente no encontrado en tu cartera' using errcode = 'PT404'; end if;
   return f;
 end $$;
 
@@ -122,7 +122,7 @@ declare a public.ven_actividades;
 begin
   select * into a from ven_actividades where id = p_id and tenant_id = yo.tenant_id for update;
   if a.id is null or (yo.rol = 'vendedor' and a.miembro_id <> yo.id) then
-    raise exception 'Actividad no encontrada' using errcode = 'P0002'; end if;
+    raise exception 'Actividad no encontrada' using errcode = 'PT404'; end if;
   perform ven__cliente(yo, a.cliente_id);
   return a;
 end $$;
@@ -304,7 +304,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare yo ven_miembros := ven__yo(); a ven_alertas;
 begin
   select * into a from ven_alertas where id = p_id and tenant_id = yo.tenant_id for update;
-  if a.id is null then raise exception 'Alerta no encontrada' using errcode = 'P0002'; end if;
+  if a.id is null then raise exception 'Alerta no encontrada' using errcode = 'PT404'; end if;
   perform ven__cliente(yo, a.cliente_id);
   if p_accion = 'posponer' then
     if p_hasta is null or p_hasta <= now() then raise exception 'Elige una fecha futura'; end if;
@@ -603,7 +603,7 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare yo ven_miembros := ven__yo(); e ven_evidencias;
 begin
   select * into e from ven_evidencias where id = p_id and tenant_id = yo.tenant_id;
-  if e.id is null then raise exception 'Evidencia no encontrada' using errcode='P0002'; end if;
+  if e.id is null then raise exception 'Evidencia no encontrada' using errcode='PT404'; end if;
   perform ven__cliente(yo, e.cliente_id);
   return e.path;
 end $$;
@@ -745,7 +745,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare yo ven_miembros := ven__yo(); q ven_cotizaciones;
 begin
   select * into q from ven_cotizaciones where id = p_id and tenant_id = yo.tenant_id for update;
-  if q.id is null then raise exception 'Cotización no encontrada' using errcode='P0002'; end if;
+  if q.id is null then raise exception 'Cotización no encontrada' using errcode='PT404'; end if;
   perform ven__cliente(yo, q.cliente_id);
   if q.estado = 'pendiente_aprobacion' then
     perform ven__exigir_jefatura(yo, array['supervisor','gerente','admin']);
@@ -791,7 +791,7 @@ declare yo ven_miembros := ven__yo(); f ven_ficha_v; p mayorista_pedidos;
 begin
   select * into p from mayorista_pedidos where id = p_id and estado <> 'borrador';
   select x.* into f from ven_ficha_v x where x.may_id = p.mayorista_id and x.tenant_id = yo.tenant_id;
-  if p.id is null or f.id is null or not ven__ve(yo, f.tenant_id, f.vendedor_id, f.zona_id, f.id) then raise exception 'Pedido no encontrado' using errcode='P0002'; end if;
+  if p.id is null or f.id is null or not ven__ve(yo, f.tenant_id, f.vendedor_id, f.zona_id, f.id) then raise exception 'Pedido no encontrado' using errcode='PT404'; end if;
   return jsonb_build_object('id', p.id, 'numero_pedido', p.numero_pedido, 'cliente_id', f.id, 'nombre_comercial', f.nombre_comercial, 'estado', ven__estado_pedido(p.estado, p.estado_entrega::text),
     'neto', p.neto, 'iva', p.iva, 'total', p.total, 'created_at', p.created_at, 'fecha_entrega_req', p.fecha_entrega_req, 'notas', p.notas,
     'items', coalesce((select jsonb_agg(jsonb_build_object('nombre', producto_nombre, 'sku', producto_sku, 'cantidad', cantidad, 'precio', precio_final)) from mayorista_pedido_items where pedido_id = p.id), '[]'),
@@ -836,7 +836,7 @@ begin
         comunas = array(select ven_norm(x) from unnest(ven__arr(p->'comunas')) x), activo = coalesce((p->>'activo')::boolean, activo) where id = v and tenant_id = t; end if;
   elsif p_que = 'miembro' then
     select * into m from ven_miembros where id = v and tenant_id = t; antes := to_jsonb(m);
-    if m.id is null then raise exception 'Persona no encontrada' using errcode='P0002'; end if;
+    if m.id is null then raise exception 'Persona no encontrada' using errcode='PT404'; end if;
     if yo.rol <> 'admin' and (m.rol in ('admin','gerente') or p->>'rol' in ('admin','gerente')) then raise exception 'Solo un administrador cambia ese rol' using errcode='42501'; end if;
     if m.id = yo.id and (p->>'rol' is distinct from m.rol or (p->>'activo')::boolean is false) then raise exception 'No puedes quitarte tu propio acceso'; end if;
     update ven_miembros set nombre = coalesce(p->>'nombre', nombre), telefono = coalesce(p->>'telefono', telefono), rol = coalesce(p->>'rol', rol), activo = coalesce((p->>'activo')::boolean, activo) where id = v;

@@ -14,10 +14,12 @@ test('el paquete se instala en orden y funciona', async () => {
   for (const f of ['1-base', '2-rol', '3-portal', '4-datos-ficticios']) await db.exec(sql(`${D}${f}.sql`))
   assert.equal((await rpc(db, ID(2), 'ven_buscar', { p_q: '', p_filtros: {} })).total_clientes, 2)
   assert.equal((await rpc(db, ID(1), 'ven_yo')).rol, 'admin')
+  await db.exec('create table if not exists auth.users (id uuid, email text)'); await db.exec(sql(`${D}5-reinstalar.sql`))
+  assert.equal((await rpc(db, ID(2), 'ven_buscar', { p_q: '', p_filtros: {} })).total_clientes, 2)
 })
 test('se niega a correr donde ya hay tablas (producción)', async () => {
   const db = await crear()
-  for (const f of ['1-base', '3-portal', '4-datos-ficticios']) { await assert.rejects(db.exec(sql(`${D}${f}.sql`)), /ALTO/); await db.exec('rollback') }
+  for (const f of ['1-base', '3-portal', '4-datos-ficticios', '5-reinstalar']) { await assert.rejects(db.exec(sql(`${D}${f}.sql`)), /ALTO/); await db.exec('rollback') }
 })
 test('el comparador solo lee y detecta diferencias', async () => {
   const t = sql(`${D}0-comparar-produccion.sql`); assert(!/\b(insert|update|delete|alter|drop|create|grant)\b\s/i.test(t.replace(/^--.*$/gm, '')))

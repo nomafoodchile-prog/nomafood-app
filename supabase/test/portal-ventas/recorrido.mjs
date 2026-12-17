@@ -84,9 +84,9 @@ try {
 
   // Accesos cruzados, directo contra la API (sin pasar por la pantalla)
   const st = await token('stgo@prueba.local'), ot = await token('otra@prueba.local'), ev = real[0].evidencia_id
-  const A = await rpc(st, 'ven_cliente', { p_id: ID(51) }), Z = await rpc(st, 'ven_cliente', { p_id: ID(999) }); ok(A.s === 400 && A.d.message === Z.d.message, 'Cliente ajeno e inexistente responden igual')
-  ok((await rpc(ot, 'ven_cliente', { p_id: ID(51) })).s === 400, 'Otra empresa no abre el cliente, ni siendo administrador')
-  ok((await rpc(st, 'ven_pedido', { p_id: ID(63) })).s === 400, 'Pedido ajeno bloqueado')
+  const A = await rpc(st, 'ven_cliente', { p_id: ID(51) }), Z = await rpc(st, 'ven_cliente', { p_id: ID(999) }); ok(A.s === 404 && Z.s === 404 && A.d.message === Z.d.message, 'Cliente ajeno e inexistente responden igual')
+  ok((await rpc(ot, 'ven_cliente', { p_id: ID(51) })).s === 404, 'Otra empresa no abre el cliente, ni siendo administrador')
+  ok((await rpc(st, 'ven_pedido', { p_id: ID(63) })).s === 404, 'Pedido ajeno bloqueado')
   ok((await rpc(st, 'ven_indicadores', { p_desde: '2026-01-01', p_hasta: '2026-12-31' })).s === 403, 'Vendedor no accede a indicadores gerenciales')
   ok((await rpc(st, 'ven_motor_diario')).s === 403, 'Motor interno no ejecutable por vendedores')
   const tb = await fetch(`${S}/rest/v1/ven_clientes?select=*`, { headers: { apikey: ANON, authorization: `Bearer ${st}` } }); ok(tb.status === 403, 'Lectura directa de tablas bloqueada')

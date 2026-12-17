@@ -17,6 +17,14 @@ writeFileSync(aqui('2-rol.sql'), aviso('Correr sola: Postgres exige que el rol n
 writeFileSync(aqui('3-portal.sql'), aviso('Migraciones reales del portal.') + seguro + sql(`${MIG}0002_tablas.sql`) + '\n' + sql(`${MIG}0003_funciones.sql`))
 writeFileSync(aqui('4-datos-ficticios.sql'), aviso('Personas, clientes y pedidos inventados.') + 'begin;\n' + seguro + semilla() + '\n' + semillaAgenda() + '\ncommit;\n')
 
+writeFileSync(aqui('5-reinstalar.sql'), aviso('Vuelve el ENSAYO a cero para repetir el recorrido. BORRA todo lo del ensayo.') + seguro + sql(`${MIG}9999_rollback.sql`) + `
+begin;
+${seguro}do $$ declare t text; begin for t in select tablename from pg_tables where schemaname='public' and tablename <> 'ensayo_ventas' loop execute format('truncate table public.%I cascade', t); end loop; end $$;
+delete from auth.users where email like '%@prueba.local' and id::text not like '00000000-0000-4000-8000-%';
+insert into profiles values ('${ID(1)}','admin@prueba.local','Admin Prueba','SuperAdmin');
+commit;
+` + sql(`${MIG}0002_tablas.sql`) + '\n' + sql(`${MIG}0003_funciones.sql`) + '\nbegin;\n' + semilla() + '\n' + semillaAgenda() + '\ncommit;\n')
+
 // Comparador de SOLO LECTURA para producción: lo que el portal espera vs. lo que hay.
 const db = await crear()
 const cols = (await db.query(`select table_name t, column_name c, udt_name u from information_schema.columns where table_schema='public' and table_name not like 'ven\\_%' and table_name <> 'core_tenant' order by 1, ordinal_position`)).rows

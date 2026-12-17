@@ -75,6 +75,6 @@ export const semilla = () => `
     insert into ven_metas select tenant_id, id, date_trunc('month', now() at time zone 'America/Santiago')::date, 'visitas', 20 from ven_miembros where id='${ID(12)}';`
 export const sembrar = db => db.exec(semilla())
 // Actividades para que agenda y alertas tengan contenido en las pruebas de pantalla.
-export const semillaAgenda = () => `insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(51)}','${ID(12)}','fidelizacion', now()+interval '1 hour' from ven_miembros where id='${ID(12)}';
+export const semillaAgenda = () => `insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(51)}','${ID(12)}','fidelizacion', least(now()+interval '1 hour', (date_trunc('day', now() at time zone 'America/Santiago') + interval '23 hours 59 minutes') at time zone 'America/Santiago') from ven_miembros where id='${ID(12)}';
   insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(53)}','${ID(12)}','seguimiento', now()-interval '1 day' from ven_miembros where id='${ID(12)}';`
 

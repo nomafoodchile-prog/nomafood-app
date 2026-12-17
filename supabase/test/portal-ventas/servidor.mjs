@@ -102,5 +102,5 @@ http.createServer(async (req, res) => {
       return archivos.has(k) ? fin(200, archivos.get(k), { 'Content-Type': 'image/jpeg' }) : fin(404, { message: 'no existe' })
     }
     fin(404, { message: 'ruta no emulada' })
-  } catch (e) { fin(e.code === '42501' ? 403 : 400, { code: e.code || 'X', message: e.message, details: null, hint: null }) }
+  } catch (e) { fin(/^PT\d{3}$/.test(e.code) ? +e.code.slice(2) : e.code === '42501' ? 403 : e.code === 'P0001' || /^(22|23)/.test(e.code || '') ? 400 : 500, { code: e.code || 'X', message: e.message, details: null, hint: null }) }
 }).listen(PUERTO, '127.0.0.1', () => console.log(`Supabase de prueba en http://localhost:${PUERTO}`))
