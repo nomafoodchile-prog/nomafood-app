@@ -3,11 +3,11 @@
 // Uso: PGLITE_DIR=… node supabase/test/portal-ventas/servidor.mjs   (puerto 54399)
 import http from 'node:http'
 import { createHmac, randomUUID } from 'node:crypto'
-import { crear, sembrar, semillaAgenda, rpc, como } from './entorno.mjs'
+import { crear, sembrar, semillaAgenda, semillaRecompra, rpc, como } from './entorno.mjs'
 
 const PUERTO = 54399, CLAVE = process.env.CLAVE_PRUEBA || 'prueba-local-123', SEC = 'secreto-solo-prueba-local'
 const db = await crear(); await sembrar(db)
-await db.exec(semillaAgenda() + 'create table if not exists ensayo_ventas (creado timestamptz default now())')
+await db.exec(semillaAgenda() + semillaRecompra() + '; create table if not exists ensayo_ventas (creado timestamptz default now())')
 const archivos = new Map(), claves = new Map()
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const sello = c => createHmac('sha256', SEC).update(c).digest('base64url')

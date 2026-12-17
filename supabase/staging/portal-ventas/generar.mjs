@@ -1,7 +1,7 @@
 // Genera los SQL del ensayo a partir de las migraciones REALES y la semilla ficticia.
 // Uso: PGLITE_DIR=… node supabase/staging/portal-ventas/generar.mjs
 import { writeFileSync } from 'node:fs'
-import { sql, MIG, ID, semilla, semillaAgenda, crear } from '../../test/portal-ventas/entorno.mjs'
+import { sql, MIG, ID, semilla, semillaAgenda, semillaRecompra, crear } from '../../test/portal-ventas/entorno.mjs'
 const aqui = f => new URL(f, import.meta.url), nucleo = sql('supabase/test/portal-ventas/nucleo.sql')
 const base = nucleo.slice(nucleo.indexOf('create type app_role'))
 const aviso = t => `-- GENERADO por generar.mjs. No editar a mano.\n-- ${t}\n`
@@ -15,7 +15,7 @@ do $$ declare t text; begin for t in select tablename from pg_tables where schem
 commit;\n`)
 writeFileSync(aqui('2-rol.sql'), aviso('Correr sola: Postgres exige que el rol nuevo quede en su propia transacción.') + sql(`${MIG}0001_rol_vendedor.sql`))
 writeFileSync(aqui('3-portal.sql'), aviso('Migraciones reales del portal.') + seguro + sql(`${MIG}0002_tablas.sql`) + '\n' + sql(`${MIG}0003_funciones.sql`))
-writeFileSync(aqui('4-datos-ficticios.sql'), aviso('Personas, clientes y pedidos inventados.') + 'begin;\n' + seguro + semilla() + '\n' + semillaAgenda() + '\ncommit;\n')
+writeFileSync(aqui('4-datos-ficticios.sql'), aviso('Personas, clientes y pedidos inventados.') + 'begin;\n' + seguro + semilla() + '\n' + semillaAgenda() + '\n' + semillaRecompra() + '\ncommit;\n')
 
 writeFileSync(aqui('5-reinstalar.sql'), aviso('Vuelve el ENSAYO a cero para repetir el recorrido. BORRA todo lo del ensayo.') + seguro + sql(`${MIG}9999_rollback.sql`) + `
 begin;
@@ -23,7 +23,12 @@ ${seguro}do $$ declare t text; begin for t in select tablename from pg_tables wh
 delete from auth.users where email like '%@prueba.local' and id::text not like '00000000-0000-4000-8000-%';
 insert into profiles values ('${ID(1)}','admin@prueba.local','Admin Prueba','SuperAdmin');
 commit;
-` + sql(`${MIG}0002_tablas.sql`) + '\n' + sql(`${MIG}0003_funciones.sql`) + '\nbegin;\n' + semilla() + '\n' + semillaAgenda() + '\ncommit;\n')
+` + sql(`${MIG}0002_tablas.sql`) + '\n' + sql(`${MIG}0003_funciones.sql`) + '\nbegin;\n' + semilla() + '\n' + semillaAgenda() + '\n' + semillaRecompra() + '\ncommit;\n')
+
+// Pone al día un ensayo ya instalado, sin borrar nada (agrupación y ritmo de recompra).
+const F = sql(`${MIG}0003_funciones.sql`), trozo = (ini, fin) => { const a = F.indexOf(ini), b = F.indexOf(fin, a); if (a < 0 || b < 0) throw new Error('No está: ' + ini); return F.slice(a, b + fin.length).replace(/^create /, 'create or replace ') }
+writeFileSync(aqui('6-actualizar.sql'), aviso('Pone al día el ENSAYO ya instalado. No borra nada y se puede repetir.') + 'begin;\n' + seguro
+  + [trozo('create view public.ven_ficha_v', ') dias) d;'), trozo('create function public.ven_buscar(', 'end $$;'), trozo('create function public.ven_cliente(', 'end $$;')].join('\n') + semillaRecompra() + '\ncommit;\n')
 
 // Comparador de SOLO LECTURA para producción: lo que el portal espera vs. lo que hay.
 const db = await crear()

@@ -1,7 +1,7 @@
 // Interpreta frases del buscador con reglas fijas (sin IA).
 // "restaurantes de Viña del Mar con más de 10 días sin comprar"
 //   → texto "restaurantes vina mar" + filtro dias_sin_comprar = 10
-export type Filtros = Partial<Record<'categoria_id' | 'comuna' | 'region' | 'actividad' | 'oportunidad' | 'estado_admin' | 'potencial' | 'vendedor_id' | 'grupo', string>> & { dias_sin_comprar?: number }
+export type Filtros = Partial<Record<'categoria_id' | 'comuna' | 'region' | 'actividad' | 'recompra' | 'agrupar' | 'oportunidad' | 'estado_admin' | 'potencial' | 'vendedor_id' | 'grupo', string>> & { dias_sin_comprar?: number }
 
 const RELLENO = new Set(('a al con de del el en la las lo los que y por para sin mas muestra muestrame buscar busca clientes cliente dias dia comprar compran compra ' +
   'lleven llevan lleva tengan tienen hace pedidos pedir').split(' '))

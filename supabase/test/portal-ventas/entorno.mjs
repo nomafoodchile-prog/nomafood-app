@@ -77,4 +77,12 @@ export const sembrar = db => db.exec(semilla())
 // Actividades para que agenda y alertas tengan contenido en las pruebas de pantalla.
 export const semillaAgenda = () => `insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(51)}','${ID(12)}','fidelizacion', least(now()+interval '1 hour', (date_trunc('day', now() at time zone 'America/Santiago') + interval '23 hours 59 minutes') at time zone 'America/Santiago') from ven_miembros where id='${ID(12)}';
   insert into ven_actividades(tenant_id,cliente_id,miembro_id,tipo,programada_para) select tenant_id,'${ID(53)}','${ID(12)}','seguimiento', now()-interval '1 day' from ven_miembros where id='${ID(12)}';`
-
+// Clientes con distintos ritmos de compra, para ver la agrupación en pantalla. Se puede repetir sin duplicar.
+const RITMOS = [[71, 'Sushi Marea Demo', 'Valparaíso', 'Restaurantes asiáticos', [4, 11, 18, 25, 32, 39]], [72, 'Almacén Cerro Demo', 'Valparaíso', 'Minimarkets', [8, 22, 36, 50]],
+  [73, 'Hotel Costa Demo', 'Concón', 'Hoteles', [25, 55, 86]], [74, 'Cafetería Plaza Demo', 'Quilpué', 'Cafeterías', [45, 52, 60]], [75, 'Bistró Sol Demo', 'Quilpué', 'Restaurantes', []]]
+export const semillaRecompra = () => RITMOS.map(([n, nombre, comuna, cat, dias]) => `
+    insert into mayoristas(id,nombre,empresa,email,telefono,marca,direccion,comuna) values ('${ID(n + 100)}','Contacto Demo','${nombre}','demo${n}@prueba.local','+569000000${n}','Brotes Asiáticos','Calle Demo ${n}','${comuna}') on conflict do nothing;
+    insert into ven_clientes(id,tenant_id,mayorista_id,nombre_comercial,contacto_nombre,telefono,region,comuna,zona_id,vendedor_id,categoria_id)
+      select '${ID(n)}', t.id, '${ID(n + 100)}', '${nombre}', 'Contacto Demo', '+569000000${n}', 'Valparaíso', '${comuna}', '${ID(21)}', '${ID(12)}', (select c.id from ven_categorias c where c.tenant_id=t.id and c.nombre='${cat}') from core_tenant t where t.slug='alma-libre-group' on conflict do nothing;
+${dias.map((d, i) => { const p = ID(n * 100 + i); return `    with p as (insert into mayorista_pedidos(id,mayorista_id,numero_pedido,estado,estado_entrega,neto,iva,total,created_at,estado_updated_at) values ('${p}','${ID(n + 100)}','MAY-DEMO-${n}${i}','entregado','entregado',${d % 2 ? 150000 : 90000},${d % 2 ? 28500 : 17100},${d % 2 ? 178500 : 107100},now()-interval '${d} days',now()-interval '${d - 1} days') on conflict do nothing returning id)
+      insert into mayorista_pedido_items(pedido_id,producto_id,producto_nombre,producto_sku,cantidad,precio_lista,precio_final) select p.id, x.* from p, (values ('${ID(33)}'::uuid,'Gyoza de prueba','T-GYO',10,9000,9000)${d % 2 ? `,('${ID(31)}'::uuid,'Bao de prueba','T-BAO',5,12000,12000)` : ''}) x;` }).join('\n')}`).join('\n')

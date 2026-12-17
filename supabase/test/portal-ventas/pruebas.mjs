@@ -87,6 +87,26 @@ test('umbral exacto: 10 días activo, 11 seguimiento, 21 riesgo, 31 inactivo, y 
   await db.query(`update mayorista_pedidos set created_at=now()-interval '15 days' where id=$1`, [ID(61)]); await db.query(`update ven_clientes set frecuencia_dias=20 where id=$1`, [CAFE])
   assert.equal((await rpc(db, VALPO, 'ven_cliente', { p_id: CAFE })).actividad, 'activo'); await db.query(`update ven_clientes set frecuencia_dias=null where id=$1`, [CAFE])
 })
+test('recompra: ritmo por mediana, holgura, una sola compra, anulados y varias el mismo día', async () => {
+  const c = ID(152), m = ID(153); await db.query(`insert into mayoristas(id,nombre,empresa,marca) values ('${m}','R','Ritmo Uno','Brotes Asiáticos')`)
+  await db.query(`insert into ven_clientes(id,tenant_id,mayorista_id,nombre_comercial,region,comuna,zona_id,vendedor_id) select '${c}',tenant_id,'${m}','Ritmo Uno','Valparaíso',' quilpue ',zona_id,vendedor_id from ven_clientes where id='${CAFE}'`)
+  const con = async (ds, estado = 'entregado') => { await db.query('delete from mayorista_pedidos where mayorista_id=$1', [m]); for (const d of ds) await db.query(`insert into mayorista_pedidos(mayorista_id,numero_pedido,estado,total,created_at) values ($1,$2,$3,1000,now()-make_interval(days=>$4))`, [m, u(), estado, d]); return rpc(db, VALPO, 'ven_cliente', { p_id: c }) }
+  for (const [ds, r, n] of [[[], 'sin_compra', null], [[5], 'una_compra', null], [[5, 5], 'una_compra', null], [[2, 8, 16], 'semanal', 7], [[2, 12], 'semanal', 10], [[2, 13], 'quincenal', 11], [[2, 16, 30], 'quincenal', 14], [[2, 22], 'quincenal', 20], [[2, 23], 'mensual', 21],
+    [[2, 32, 62], 'mensual', 30], [[2, 47], 'mensual', 45], [[2, 48], 'espaciada', 46], [[2, 9, 16, 60, 67], 'semanal', 7]]) { const f = await con(ds); assert.equal(f.recompra, r, ds.join()); assert.equal(f.ritmo_dias, n, ds.join()) }
+  assert.equal((await con([2, 9], 'cancelado')).recompra, 'sin_compra')
+  const f = await con([2, 9]); assert.equal(f.proxima_compra, (await db.query(`select (ven__fecha(now())+5)::text d`)).rows[0].d)
+  await con([])
+})
+test('agrupar: cuenta por comuna, estado y recompra, cuadra con los filtros y no revela lo ajeno', async () => {
+  const b = (quien, f) => rpc(db, quien, 'ven_buscar', { p_filtros: f, p_limite: 50 })
+  for (const por of ['comuna', 'actividad', 'recompra']) {
+    const r = await b(VALPO, { agrupar: por }); assert.equal(r.grupos.reduce((s, g) => s + g.n, 0), r.total_clientes, por)
+    for (const g of r.grupos) { const x = await b(VALPO, { [por]: g.clave }); assert.equal(x.total_clientes, g.n, `${por} ${g.clave}`); assert.ok(x.clientes.every(c => por === 'comuna' || c[por] === g.clave)) }
+  }
+  const r = await b(VALPO, { agrupar: 'comuna' }); assert.ok(!JSON.stringify([r.grupos, r.comunas]).includes('uñoa')); assert.equal(r.grupos.filter(g => g.clave === 'quilpue').length, 1); assert.equal(r.comunas.filter(c => /quilpu/i.test(c)).length, 1)
+  assert.deepEqual((await b(STGO, { agrupar: 'comuna' })).comunas, ['Ñuñoa']); assert.deepEqual((await b(OTRA, { agrupar: 'comuna' })).grupos.map(g => g.n), [1])
+  assert.equal((await b(VALPO, { agrupar: 'comuna', actividad: 'sin_compra' })).grupos.every(g => g.n > 0), true); assert.deepEqual((await b(VALPO, { agrupar: 'neto' })).grupos, []); assert.deepEqual((await b(VALPO, {})).grupos, [])
+})
 test('alertas: sin duplicar, se cierran solas, se gestionan con resultado', async () => {
   await rpc(db, null, 'ven_motor_diario', {}, 'service_role'); await rpc(db, null, 'ven_motor_diario', {}, 'service_role')
   assert.equal((await db.query(`select count(*)::int n from ven_alertas where cliente_id=$1 and tipo='sin_comprar' and estado='abierta'`, [CAFE])).rows[0].n, 1)

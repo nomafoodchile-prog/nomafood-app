@@ -373,7 +373,11 @@ select c.*, m.id as may_id, m.descuento_pct as may_descuento,
        when d.dias > u.f3 then 'inactivo' when d.dias > u.f2 then 'en_riesgo'
        when d.dias > u.f1 then 'requiere_seguimiento'
        when k.previo is not null and ven__fecha(k.ultimo) - ven__fecha(k.previo) > u.f3 then 'recuperado'
-       else 'activo' end as actividad
+       else 'activo' end as actividad,
+  -- Ritmo real: días típicos entre sus últimas compras (las columnas nuevas van al final)
+  w.ritmo as ritmo_dias,
+  case when k.n = 0 then 'sin_compra' when w.ritmo is null then 'una_compra' when w.ritmo <= 10 then 'semanal'
+       when w.ritmo <= 20 then 'quincenal' when w.ritmo <= 45 then 'mensual' else 'espaciada' end as recompra
 from public.ven_clientes c
 join public.ven_config g on g.tenant_id = c.tenant_id
 join public.ven_zonas z on z.id = c.zona_id
@@ -387,6 +391,12 @@ left join lateral (
          coalesce(sum(coalesce(nullif(p.neto,0), p.total)) filter (where
            date_trunc('month', ven__fecha(p.created_at)) = date_trunc('month', ven__fecha(now()))),0) mes
   from public.mayorista_pedidos p where p.mayorista_id = m.id and public.ven__valido(p.estado)) k on true
+-- Mediana de los intervalos entre sus últimos 6 días con compra: un atraso aislado no la cambia
+left join lateral (
+  select round(percentile_cont(0.5) within group (order by x.f - x.ant))::int ritmo from (
+    select y.f, lag(y.f) over (order by y.f) ant from (
+      select distinct ven__fecha(p.created_at) f from public.mayorista_pedidos p
+      where p.mayorista_id = m.id and public.ven__valido(p.estado) order by 1 desc limit 6) y) x) w on true
 cross join lateral (select coalesce(c.frecuencia_dias, cat.frecuencia_dias) fr) q
 cross join lateral (select coalesce(q.fr, g.dias_seguimiento) f1,
   coalesce(q.fr*2, g.dias_riesgo) f2, coalesce(q.fr*3, g.dias_inactivo) f3) u
@@ -617,7 +627,7 @@ create function public.ven_buscar(p_q text default '', p_filtros jsonb default '
 language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
 declare yo ven_miembros := ven__yo(); q text := ven_norm(left(p_q, 120)); tk text[]; g text := p_filtros->>'grupo';
   lim int := least(greatest(coalesce(p_limite,20),1),50); des int := greatest(coalesce(p_desde,0),0);
-  qr text := ven_norm_rut(p_q); qf text := ven_norm_fono(p_q); cli jsonb; nc int; pro jsonb := '[]'; ped jsonb := '[]';
+  qr text := ven_norm_rut(p_q); qf text := ven_norm_fono(p_q); cli jsonb; nc int; pro jsonb := '[]'; ped jsonb := '[]'; gru jsonb; com jsonb;
 begin
   select coalesce(array_agg(t), '{}') into tk from unnest(string_to_array(q, ' ')) t where t <> '';
   with v as (select f.*, f.busqueda||' '||ven_norm(coalesce(f.categoria,'')||' '||coalesce(f.razon_ef,'')||' '||coalesce(f.direccion_ef,'')) as txt
@@ -627,6 +637,7 @@ begin
       and (p_filtros->>'comuna' is null or ven_norm(comuna) = ven_norm(p_filtros->>'comuna'))
       and (p_filtros->>'region' is null or ven_norm(region) = ven_norm(p_filtros->>'region'))
       and (p_filtros->>'actividad' is null or actividad = p_filtros->>'actividad')
+      and (p_filtros->>'recompra' is null or recompra = p_filtros->>'recompra')
       and (p_filtros->>'oportunidad' is null or oportunidad_ef = p_filtros->>'oportunidad')
       and (p_filtros->>'estado_admin' is null or estado_admin = p_filtros->>'estado_admin')
       and (p_filtros->>'potencial' is null or potencial = p_filtros->>'potencial')
@@ -639,9 +650,15 @@ begin
                        and (length(t) < 4 or word_similarity(t, txt) < 0.5))))
   select (select count(*) from h), coalesce((select jsonb_agg(to_jsonb(t)) from (
     select id, nombre_comercial, sucursal, comuna, region, categoria, vendedor, telefono, whatsapp, actividad, estado_admin,
-      oportunidad_ef as oportunidad, potencial, dias, ultimo_pedido
+      oportunidad_ef as oportunidad, potencial, dias, ultimo_pedido, recompra, ritmo_dias
     from h order by (cardinality(tk) > 0 and position(q in ven_norm(nombre_comercial)) > 0) desc, dias desc nulls last, nombre_comercial
-    limit lim offset des) t), '[]') into nc, cli;
+    limit lim offset des) t), '[]'),
+    -- Grupos y comunas salen de lo que esta persona ya puede ver, nunca del total de la empresa
+    (select jsonb_agg(to_jsonb(t) order by t.n desc, t.nombre) from (select x.clave, min(x.nombre) nombre, count(*) n from (
+      select case p_filtros->>'agrupar' when 'comuna' then ven_norm(comuna) when 'actividad' then actividad when 'recompra' then recompra end clave, comuna nombre from h) x
+      where x.clave is not null group by 1) t),
+    (select jsonb_agg(t.c order by t.c) from (select min(trim(comuna)) c from v group by ven_norm(comuna)) t)
+    into nc, cli, gru, com;
   if cardinality(tk) > 0 and (g is null or g = 'productos') then
     select coalesce(jsonb_agg(to_jsonb(t)), '[]') into pro from (
       select p.id, p.nombre, p.sku, p.categoria, p.precio, coalesce(p.foto_oficial_url, p.imagen_url) foto from products p
@@ -658,7 +675,8 @@ begin
       where f.tenant_id = yo.tenant_id and ven__ve(yo, f.tenant_id, f.vendedor_id, f.zona_id, f.id) and p.estado <> 'borrador'
         and position(q in ven_norm(p.numero_pedido)) > 0 order by p.created_at desc limit lim) t;
   end if;
-  return jsonb_build_object('total_clientes', nc, 'clientes', case when g is null or g = 'clientes' then cli else '[]' end, 'productos', pro, 'pedidos', ped);
+  return jsonb_build_object('total_clientes', nc, 'clientes', case when g is null or g = 'clientes' then cli else '[]' end, 'productos', pro, 'pedidos', ped,
+    'grupos', coalesce(gru, '[]'), 'comunas', coalesce(com, '[]'));
 end $$;
 
 -- ── Clientes ────────────────────────────────────────────────────────
@@ -752,6 +770,7 @@ declare yo ven_miembros := ven__yo(); f ven_ficha_v := ven__cliente(yo, p_id);
 begin
   return (to_jsonb(f) - array['busqueda','tenant_id','idem_key','may_id','mayorista_id','request_id','created_by','may_descuento']) || jsonb_build_object(
     'descuento_pct', coalesce(f.may_descuento, 0),
+    'proxima_compra', ven__fecha(f.ultimo_pedido) + f.ritmo_dias,
     'matriz', (select nombre_comercial from ven_clientes where id = f.matriz_id),
     'actividades', coalesce((select jsonb_agg(to_jsonb(t)) from (select a.id, a.tipo, a.estado, a.programada_para, a.finalizada_at, a.resultado, a.observaciones, a.objeciones,
         a.ofrecidos, a.interes, a.muestras, a.motivo_cancelacion, m.nombre as vendedor, a.miembro_id = yo.id as mia,
