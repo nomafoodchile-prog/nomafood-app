@@ -58,8 +58,8 @@ Leyenda: **AuthN** = exige identidad · **AuthZ** = valida rol/propiedad · **Te
 | `api/portal/{chofer,operario,picker}/[token]` | ✅ token | ✅ por token | `REQUIERE CONFIRMACIÓN` scope por dueño | MEDIUM | Verificar que un token no acceda a datos de otro |
 | `api/minorista/pedido` | ⚠️ secreto compartido | — | — | **HIGH** | **Secreto hardcodeado** (SEC-02); escribe/actualiza pedidos |
 | `api/cron/campanas` | ⚠️ `CRON_SECRET` condicional | — | — | **HIGH** | Sin secret seteada → abierto (SEC-03); dispara correos masivos |
-| `api/mayoristas/crear-cuenta` | ❌ público | ❌ | — | MEDIUM | Crea cuentas + correos; enumeración/spam (SEC-07) |
-| `api/mayoristas/enviar-acceso`, `portal/mayoristas/reenviar-acceso` | ❌ público | ❌ | — | MEDIUM | Envío de correos de acceso; abuso/enumeración |
+| `api/mayoristas/crear-cuenta`, `api/mayoristas/enviar-acceso` | ✅ sesión | ✅ rol Central | — | LOW | Cerrado 2026-12-16 (antes público: entregaba el enlace de acceso a quien conociera el UUID) |
+| `portal/mayoristas/reenviar-acceso` | ❌ público (a propósito) | ❌ | — | MEDIUM | Envía el acceso solo al correo registrado; sin límite de intentos (SEC-04) |
 | `api/mayoristas/solicitud`, `api/importacion/solicitud` | ❌ público (form) | ❌ | — | LOW-MEDIUM | Leads; CORS restringido en `solicitud`; falta rate limit/captcha |
 | `api/landing/productos`, `api/track` | ❌ público | — | — | LOW | Datos públicos por diseño |
 | `api/marketing/webhook`, `api/marketing/baja` | ⚠️ | — | — | MEDIUM | Verificar firma del webhook (`REQUIERE CONFIRMACIÓN`) |
