@@ -1,6 +1,6 @@
 # Nadie puede cambiar su propio rol
 
-**Estado: NO aplicada. Requiere autorización explícita de Naty. Aplicar antes que `costos-productos`.**
+**Estado: REEMPLAZADA, no aplicar.** El riesgo se cerró en producción el 2026-12-16 con `supabase/migrations/seguridad-roles/` (rama `feature/portal-ventas`), según informó esa sesión. Se conserva como referencia y por sus pruebas.
 
 ## Problema (confirmado en producción el 2026-12-16, solo lectura)
 La política `profiles_self_upd` deja que cada usuario modifique su propia fila de `profiles`, y `authenticated` tiene permiso de escritura sobre `role`. Cualquier usuario con sesión puede darse un rol interno. No se comprobó si alguien lo hizo.

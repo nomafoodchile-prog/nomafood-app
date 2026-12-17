@@ -1,6 +1,7 @@
 # COMPLETED — entregas con evidencia
 
-## 2026-12-16 — Seguridad: nadie puede cambiar su propio rol (rama `fix/costos-productos-rol`, SQL NO aplicado)
+## 2026-12-16 — Seguridad: nadie puede cambiar su propio rol (rama `fix/costos-productos-rol`)
+- REEMPLAZADA: cerrado en producción con `seguridad-roles/` de `feature/portal-ventas`; no aplicar esta versión.
 - Riesgo confirmado en producción. Migración, pasos y reversa: `supabase/migrations/profiles-rol/README.md`. No requiere desplegar código.
 - Evidencia: `supabase/test/profiles-rol/pruebas.mjs` → 13/13.
 
