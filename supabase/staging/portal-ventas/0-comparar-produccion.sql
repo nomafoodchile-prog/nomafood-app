@@ -34,16 +34,26 @@ with esperado(t,c,u) as (values
 ('app_config','valor','text'),
 ('incidencias','id','uuid'),
 ('incidencias','pedido_id','uuid'),
-('incidencias','tipo','text'),
+('incidencias','driver_id','uuid'),
+('incidencias','tipo','incidencia_tipo'),
 ('incidencias','comentario','text'),
+('incidencias','foto_url','text'),
+('incidencias','lat','numeric'),
+('incidencias','lng','numeric'),
 ('incidencias','estado_resolucion','text'),
+('incidencias','resolved_by','uuid'),
+('incidencias','resolved_at','timestamptz'),
 ('incidencias','created_at','timestamptz'),
+('incidencias','respuesta_central','text'),
+('incidencias','respondido_by','uuid'),
 ('mayorista_direcciones','id','uuid'),
 ('mayorista_direcciones','mayorista_id','uuid'),
+('mayorista_direcciones','alias','text'),
 ('mayorista_direcciones','direccion','text'),
+('mayorista_direcciones','comuna','text'),
+('mayorista_direcciones','contacto','text'),
 ('mayorista_direcciones','telefono','text'),
 ('mayorista_direcciones','estado','text'),
-('mayorista_direcciones','activo','bool'),
 ('mayorista_direcciones','created_at','timestamptz'),
 ('mayorista_pedido_items','id','uuid'),
 ('mayorista_pedido_items','pedido_id','uuid'),
@@ -132,7 +142,7 @@ union all select 'tipo distinto', e.t||'.'||e.c||': se espera '||e.u||', hay '||
 union all select 'obligatoria no prevista', r.t||'.'||r.c from real r left join esperado e using (t,c) where e.c is null and r.is_nullable='NO' and r.column_default is null
   and r.t in ('access_requests','access_request_events','mayorista_pedidos','mayorista_pedido_items','profiles')
 union all select 'valor de estado no previsto', t.typname||': '||v.enumlabel from pg_enum v join pg_type t on t.oid=v.enumtypid where t.typname in ('estado_entrega','solicitud_estado','app_role')
-  and v.enumlabel not in ('en_ruta','cargado','SuperAdmin','Chofer','contactado','Mayorista','Administracion','no_entregado','nueva','entregado','Vendedor','rechazado','cuenta_creada','Operario','Armado','llego_cliente','incidencia','en_revision','EncargadoProduccion','Gerencia','aprobado','pendiente')
+  and v.enumlabel not in ('Comercial','en_ruta','cargado','SuperAdmin','Chofer','contactado','cliente_ausente','Mayorista','Administracion','no_entregado','nueva','entregado','vehiculo_averiado','Vendedor','producto_danado','rechazado','cuenta_creada','direccion_incorrecta','problema_pago','Operario','Armado','llego_cliente','Contador','otro','cliente_rechaza','incidencia','problema_transito','retraso','en_revision','EncargadoProduccion','Gerencia','aprobado','pendiente')
 union all select 'ya existe', tablename from pg_tables where schemaname='public' and (tablename like 'ven\_%' or tablename='core_tenant')
 union all select 'costos: permiso de columna', rolname||' puede leer products.'||c from (values ('anon'),('authenticated')) x(rolname) cross join (values ('costo_total'),('margen_bruto')) y(c)
   where exists (select 1 from real where t='products' and real.c=y.c) and has_column_privilege(rolname,'public.products',c,'select')
