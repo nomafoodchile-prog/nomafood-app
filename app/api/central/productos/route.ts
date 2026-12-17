@@ -57,13 +57,31 @@ function calcFactor(uv: unknown, ui: unknown, cant: unknown): number {
   return (uv && ui && String(uv) !== String(ui)) ? c : 1
 }
 
-async function getAuth(): Promise<{ id: string; email: string | null; role: string } | null> {
+async function getAuth(roles = CENTRAL_ROLES): Promise<{ id: string; email: string | null; role: string } | null> {
   const { data: { user } } = await getServerSupabase().auth.getUser()
   if (!user) return null
   const { data: profile } = await createServerClient().from('profiles').select('role').eq('id', user.id).maybeSingle()
   const role = (profile?.role as string | undefined) || ''
-  if (!CENTRAL_ROLES.includes(role)) return null
+  if (!roles.includes(role)) return null
   return { id: user.id, email: user.email ?? null, role }
+}
+
+// GET /api/central/productos?id=… → ficha completa de un producto.
+// El navegador no puede leer costos ni márgenes de `products` (permisos por
+// columna, ver supabase/migrations/costos-productos); solo salen por aquí y solo
+// para quienes editan el maestro. Armado entra a la Central: ve la ficha sin ellos.
+export async function GET(req: NextRequest) {
+  const auth = await getAuth([...CENTRAL_ROLES, 'Armado'])
+  if (!auth) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const id = req.nextUrl.searchParams.get('id')
+  if (!id) return NextResponse.json({ error: 'Falta el producto' }, { status: 400 })
+  const { data, error } = await createServerClient().from('products').select('*').eq('id', id).maybeSingle()
+  if (error) return NextResponse.json({ error: 'No se pudo leer el producto' }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Producto no encontrado' }, { status: 404 })
+  const producto = CENTRAL_ROLES.includes(auth.role)
+    ? data
+    : Object.fromEntries(Object.entries(data).filter(([col]) => !/cost|margen/i.test(col)))
+  return NextResponse.json({ producto }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(req: NextRequest) {
