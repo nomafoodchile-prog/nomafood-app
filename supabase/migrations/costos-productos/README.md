@@ -63,10 +63,5 @@ PGLITE_DIR=<…/@electric-sql/pglite/dist> node supabase/test/costos-productos/p
 Base Postgres en memoria + app real, datos ficticios. No replica los permisos reales de producción: por eso los pasos 1 y 5.
 
 ## Pendiente, fuera de estas migraciones
-1. **Cambio de rol propio (revisar primero).** `logistica-fase0.sql` y `rls-policies.sql` definen una política que deja a cada usuario actualizar su propia fila de `profiles`, sin limitar la columna `role`. Si está vigente en producción, alguien podría darse rol de Gerencia y saltarse este y los demás controles. Consulta de solo lectura:
-   ```sql
-   select policyname, cmd, roles, qual, with_check from pg_policies where schemaname = 'public' and tablename = 'profiles';
-   select r, has_column_privilege(r, 'public.profiles', 'role', 'update') from unnest(array['anon','authenticated']) r;
-   select tgname, pg_get_triggerdef(oid) from pg_trigger where tgrelid = 'public.profiles'::regclass and not tgisinternal;
-   ```
+1. **Cambio de rol propio.** Confirmado en producción; corrección en `../profiles-rol/`, que va **antes** que esta: quien se dé un rol interno se salta este control.
 2. **Precio de insumos.** En materias primas, `products.precio` es lo que cuesta el insumo (Recetas calcula con él) y lo sigue leyendo todo usuario con sesión. Operario y Armado, que ven cantidades, podrían recalcular el costo de una receta.
