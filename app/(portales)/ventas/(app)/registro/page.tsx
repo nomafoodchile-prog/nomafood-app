@@ -58,7 +58,7 @@ export default function Registro() {
         <Campo label="Horario de atención"><input {...u('horario_atencion')} /></Campo><Campo label="Mejor hora para visitar"><input {...u('horario_visita')} /></Campo>
         <Campo label="Productos de interés"><input {...u('productos_interes')} /></Campo>
         <Campo label="Potencial"><select {...u('potencial')}><option value="pendiente">Pendiente de evaluación</option><option value="alto">Alto</option><option value="medio">Medio</option><option value="bajo">Bajo</option></select></Campo>
-        <Campo label="¿Cada cuántos días debería comprar?" ayuda="Déjalo vacío para usar la regla general"><input inputMode="numeric" {...u('frecuencia_dias')} /></Campo>
+        <Campo label="¿Cada cuántos días debería comprar?" ayuda="Déjalo vacío: el portal lo calcula solo con sus compras"><input inputMode="numeric" {...u('frecuencia_dias')} /></Campo>
         <Campo label="Etiquetas, separadas por coma"><input {...u('etiquetas')} /></Campo><Campo label="Observaciones"><textarea rows={3} {...u('observaciones')} className={`${campo} py-3`} /></Campo></>}
       <Aviso>{error}</Aviso>
       {dup && <div className="space-y-3"><Aviso tono="ambar">{dup.visible ? <>Ya tienes a <b>{dup.nombre}</b> con el mismo {dup.motivo === 'telefono' ? 'teléfono' : dup.motivo}.</> : `Ya existe un registro con el mismo ${dup.motivo === 'telefono' ? 'teléfono' : dup.motivo}. Pide a tu supervisor que lo revise.`}</Aviso>

@@ -18,12 +18,13 @@ select c.*, m.id as may_id, m.descuento_pct as may_descuento,
   case when k.n = 0 then 'sin_compra'
        when d.dias > u.f3 then 'inactivo' when d.dias > u.f2 then 'en_riesgo'
        when d.dias > u.f1 then 'requiere_seguimiento'
-       when k.previo is not null and ven__fecha(k.ultimo) - ven__fecha(k.previo) > u.f3 then 'recuperado'
+       when k.previo is not null and ven__fecha(k.ultimo) - ven__fecha(k.previo) > u.fr3 then 'recuperado'
        else 'activo' end as actividad,
   -- Ritmo real: días típicos entre sus últimas compras (las columnas nuevas van al final)
   w.ritmo as ritmo_dias,
   case when k.n = 0 then 'sin_compra' when w.ritmo is null then 'una_compra' when w.ritmo <= 10 then 'semanal'
-       when w.ritmo <= 20 then 'quincenal' when w.ritmo <= 45 then 'mensual' else 'espaciada' end as recompra
+       when w.ritmo <= 20 then 'quincenal' when w.ritmo <= 45 then 'mensual' else 'espaciada' end as recompra,
+  u.fr3, (c.frecuencia_dias is null and r.base is not null) as alerta_por_ritmo
 from public.ven_clientes c
 join public.ven_config g on g.tenant_id = c.tenant_id
 join public.ven_zonas z on z.id = c.zona_id
@@ -37,16 +38,84 @@ left join lateral (
          coalesce(sum(coalesce(nullif(p.neto,0), p.total)) filter (where
            date_trunc('month', ven__fecha(p.created_at)) = date_trunc('month', ven__fecha(now()))),0) mes
   from public.mayorista_pedidos p where p.mayorista_id = m.id and public.ven__valido(p.estado)) k on true
--- Mediana de los intervalos entre sus últimos 6 días con compra: un atraso aislado no la cambia
+-- Intervalo típico entre sus últimos 6 días con compra (mediana baja): un atraso aislado no lo cambia
 left join lateral (
-  select round(percentile_cont(0.5) within group (order by x.f - x.ant))::int ritmo from (
+  select percentile_disc(0.5) within group (order by x.f - x.ant) ritmo, count(*) n from (
     select y.f, lag(y.f) over (order by y.f) ant from (
       select distinct ven__fecha(p.created_at) f from public.mayorista_pedidos p
       where p.mayorista_id = m.id and public.ven__valido(p.estado) order by 1 desc limit 6) y) x) w on true
 cross join lateral (select coalesce(c.frecuencia_dias, cat.frecuencia_dias) fr) q
-cross join lateral (select coalesce(q.fr, g.dias_seguimiento) f1,
-  coalesce(q.fr*2, g.dias_riesgo) f2, coalesce(q.fr*3, g.dias_inactivo) f3) u
+-- Con 3 o más días de compra el ritmo ya es conocido (mínimo 7 días, para no alertar por un día suelto)
+cross join lateral (select case when w.n >= 3 then greatest(w.ritmo, 7) end base) r
+-- Orden: plazo anotado a mano > ritmo real (con holgura) > tipo de negocio > regla general
+cross join lateral (select
+  case when c.frecuencia_dias is null and r.base is not null then r.base + greatest(3, ceil(r.base*0.2)::int) else coalesce(q.fr, g.dias_seguimiento) end f1,
+  case when c.frecuencia_dias is null and r.base is not null then r.base*2 else coalesce(q.fr*2, g.dias_riesgo) end f2,
+  case when c.frecuencia_dias is null and r.base is not null then r.base*3 else coalesce(q.fr*3, g.dias_inactivo) end f3,
+  -- Recuperado cuenta para metas: un ritmo corto no puede volverlo más fácil de lograr
+  case when c.frecuencia_dias is null and r.base is not null then greatest(r.base*3, coalesce(cat.frecuencia_dias*3, g.dias_inactivo)) else coalesce(q.fr*3, g.dias_inactivo) end fr3) u
 cross join lateral (select ven__fecha(now()) - ven__fecha(k.ultimo) dias) d;
+create or replace view public.ven_compras_v as
+select f.tenant_id, f.id as cliente_id, f.vendedor_id, f.zona_id, f.categoria, f.comuna, f.region, f.fr3 as f3, p.id as pedido_id,
+  ven__fecha(p.created_at) as fecha, coalesce(nullif(p.neto,0), p.total) as neto,
+  row_number() over w as orden, ven__fecha(p.created_at) - ven__fecha(lag(p.created_at) over w) as brecha
+from public.ven_ficha_v f join public.mayorista_pedidos p on p.mayorista_id = f.may_id and public.ven__valido(p.estado)
+window w as (partition by f.id order by p.created_at);
+create or replace function public.ven__condiciones(p_tenant uuid, p_vendedor uuid)
+returns table(cliente_id uuid, tipo text, clave text, prioridad int, titulo text, detalle text, ref_id uuid)
+language sql stable security definer set search_path = public, pg_temp as $$
+  with f as (select x.*, g.dias_sin_actividad, g.plazo_cotizacion, g.plazo_muestras
+      from ven_ficha_v x join ven_config g using (tenant_id)
+      where x.tenant_id = p_tenant and (p_vendedor is null or x.vendedor_id = p_vendedor)),
+  ult as (select a.cliente_id, max(a.finalizada_at) fin,
+        bool_or(a.estado in ('programada','en_curso') and a.programada_para > now()) futura
+      from ven_actividades a where a.tenant_id = p_tenant group by 1)
+  -- Clientes que ya compraron y dejaron de hacerlo
+  select f.id, 'sin_comprar', 'inact:'||f.id||':'||f.actividad||':'||ven__fecha(f.ultimo_pedido),
+    case f.actividad when 'requiere_seguimiento' then 2 else 1 end,
+    case f.actividad when 'requiere_seguimiento' then 'Requiere seguimiento' when 'en_riesgo' then 'Cliente en riesgo' else 'Cliente crítico' end,
+    f.dias||' días sin comprar'||case when f.alerta_por_ritmo then '. Suele comprar '||case when f.ritmo_dias = 1 then 'a diario' else 'cada '||f.ritmo_dias||' días' end else '' end, null::uuid
+  from f where f.actividad in ('requiere_seguimiento','en_riesgo','inactivo')
+  union all -- Prospectos: flujo propio, nunca se tratan como cliente perdido
+  select f.id, 'oportunidad_sin_actividad', 'oport:'||f.id||':'||ven__fecha(coalesce(u.fin, f.created_at)), 3,
+    'Oportunidad sin actividad', 'Sin gestión desde el '||to_char(ven__fecha(coalesce(u.fin, f.created_at)),'DD-MM'), null
+  from f left join ult u on u.cliente_id = f.id
+  where f.n_pedidos = 0 and f.oportunidad <> 'descartada' and not coalesce(u.futura,false)
+    and coalesce(u.fin, f.created_at) < now() - make_interval(days => f.dias_sin_actividad)
+  union all -- Agenda vencida
+  select f.id, case a.tipo when 'visita_2' then 'segunda_visita_pendiente' when 'visita_3' then 'tercera_visita_pendiente'
+      when 'llamada' then 'llamada_pendiente' else 'visita_vencida' end,
+    'venc:'||a.id||':'||extract(epoch from a.programada_para)::bigint, 1,
+    case a.tipo when 'visita_2' then 'Segunda visita pendiente' when 'visita_3' then 'Tercera visita pendiente'
+      when 'llamada' then 'Llamada pendiente' else 'Actividad vencida' end,
+    'Estaba programada para el '||to_char(a.programada_para at time zone 'America/Santiago','DD-MM HH24:MI'), a.id
+  from f join ven_actividades a on a.cliente_id = f.id
+  where a.estado = 'programada' and a.programada_para < now() - interval '1 hour'
+  union all -- Próximas 24 horas
+  select f.id, 'proxima_visita', 'prox:'||a.id||':'||extract(epoch from a.programada_para)::bigint, 3, 'Próxima actividad',
+    to_char(a.programada_para at time zone 'America/Santiago','DD-MM HH24:MI'), a.id
+  from f join ven_actividades a on a.cliente_id = f.id
+  where a.estado = 'programada' and a.programada_para between now() and now() + interval '24 hours'
+  union all -- Cotización sin respuesta
+  select f.id, 'cotizacion_sin_respuesta', 'cot:'||q.id, 2, 'Cotización sin respuesta', 'Cotización N° '||q.numero, q.id
+  from f join ven_cotizaciones q on q.cliente_id = f.id left join ult u on u.cliente_id = f.id
+  where q.estado = 'enviada' and coalesce(q.resuelta_at, q.created_at) < now() - make_interval(days => f.plazo_cotizacion)
+    and coalesce(u.fin, '-infinity') < coalesce(q.resuelta_at, q.created_at) + make_interval(days => f.plazo_cotizacion)
+  union all -- Muestras sin seguimiento
+  select f.id, 'muestras_sin_seguimiento', 'mue:'||a.id, 2, 'Muestras sin seguimiento',
+    'Entregadas el '||to_char(ven__fecha(a.finalizada_at),'DD-MM'), a.id
+  from f join ven_actividades a on a.cliente_id = f.id join ult u on u.cliente_id = f.id
+  where a.estado = 'realizada' and cardinality(a.muestras) > 0 and a.finalizada_at = u.fin and not u.futura
+    and a.finalizada_at < now() - make_interval(days => f.plazo_muestras)
+  union all -- Pedidos: se leen del módulo de logística existente
+  select f.id, 'pedido_'||e.s, 'ped:'||p.id||':'||e.s, case e.s when 'incidencia' then 1 when 'entregado' then 4 else 3 end,
+    case e.s when 'incidencia' then 'Entrega con incidencia' when 'entregado' then 'Pedido entregado' else 'Pedido despachado' end,
+    'Pedido '||p.numero_pedido, p.id
+  from f join mayorista_pedidos p on p.mayorista_id = f.may_id
+  cross join lateral (select case ven__estado_pedido(p.estado, p.estado_entrega::text)
+      when 'en_ruta' then 'despachado' else ven__estado_pedido(p.estado, p.estado_entrega::text) end s) e
+  where e.s in ('incidencia','entregado','despachado') and coalesce(p.estado_updated_at, p.created_at) > now() - interval '10 days'
+$$;
 create or replace function public.ven_buscar(p_q text default '', p_filtros jsonb default '{}', p_limite int default 20, p_desde int default 0) returns jsonb
 language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
 declare yo ven_miembros := ven__yo(); q text := ven_norm(left(p_q, 120)); tk text[]; g text := p_filtros->>'grupo';
@@ -60,7 +129,9 @@ begin
       (p_filtros->>'categoria_id' is null or categoria_id = (p_filtros->>'categoria_id')::uuid or categoria2_id = (p_filtros->>'categoria_id')::uuid)
       and (p_filtros->>'comuna' is null or ven_norm(comuna) = ven_norm(p_filtros->>'comuna'))
       and (p_filtros->>'region' is null or ven_norm(region) = ven_norm(p_filtros->>'region'))
-      and (p_filtros->>'actividad' is null or actividad = p_filtros->>'actividad')
+      and (p_filtros->>'actividad' is null or actividad = p_filtros->>'actividad'
+        or (p_filtros->>'actividad' = 'atrasado' and actividad in ('requiere_seguimiento','en_riesgo','inactivo'))
+        or (p_filtros->>'actividad' = 'por_perder' and actividad in ('en_riesgo','inactivo')))
       and (p_filtros->>'recompra' is null or recompra = p_filtros->>'recompra')
       and (p_filtros->>'oportunidad' is null or oportunidad_ef = p_filtros->>'oportunidad')
       and (p_filtros->>'estado_admin' is null or estado_admin = p_filtros->>'estado_admin')

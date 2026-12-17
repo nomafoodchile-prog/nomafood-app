@@ -30,8 +30,8 @@ export default function Inicio() {
       </Caja>}
       <Titulo>Mi cartera</Titulo>
       <div className="grid grid-cols-3 gap-2">
-        <Dato n={p.sin_comprar} t="Sin comprar a tiempo" a="/ventas/clientes?dias=10" rojo={p.sin_comprar > 0} />
-        <Dato n={p.en_riesgo} t="En riesgo de pérdida" a="/ventas/clientes?dias=20" rojo={p.en_riesgo > 0} />
+        <Dato n={p.sin_comprar} t="Sin comprar a tiempo" a="/ventas/clientes?actividad=atrasado" rojo={p.sin_comprar > 0} />
+        <Dato n={p.en_riesgo} t="En riesgo de pérdida" a="/ventas/clientes?actividad=por_perder" rojo={p.en_riesgo > 0} />
         <Dato n={p.nuevos} t="Nuevos este mes" a="/ventas/clientes" />
         <Dato n={p.oportunidades} t="Oportunidades" a="/ventas/clientes?actividad=sin_compra" />
         <Dato n={p.cotizaciones} t="Cotizaciones pendientes" a="/ventas/clientes?oportunidad=cotizacion_enviada" />

@@ -28,7 +28,7 @@ commit;
 // Pone al día un ensayo ya instalado, sin borrar nada (agrupación y ritmo de recompra).
 const F = sql(`${MIG}0003_funciones.sql`), trozo = (ini, fin) => { const a = F.indexOf(ini), b = F.indexOf(fin, a); if (a < 0 || b < 0) throw new Error('No está: ' + ini); return F.slice(a, b + fin.length).replace(/^create /, 'create or replace ') }
 writeFileSync(aqui('6-actualizar.sql'), aviso('Pone al día el ENSAYO ya instalado. No borra nada y se puede repetir.') + 'begin;\n' + seguro
-  + [trozo('create view public.ven_ficha_v', ') dias) d;'), trozo('create function public.ven_buscar(', 'end $$;'), trozo('create function public.ven_cliente(', 'end $$;')].join('\n') + semillaRecompra() + '\ncommit;\n')
+  + [trozo('create view public.ven_ficha_v', ') dias) d;'), trozo('create view public.ven_compras_v', 'order by p.created_at);'), trozo('create function public.ven__condiciones(', '$$;'), trozo('create function public.ven_buscar(', 'end $$;'), trozo('create function public.ven_cliente(', 'end $$;')].join('\n') + semillaRecompra() + '\ncommit;\n')
 
 // Comparador de SOLO LECTURA para producción: lo que el portal espera vs. lo que hay.
 const db = await crear()

@@ -91,11 +91,19 @@ test('recompra: ritmo por mediana, holgura, una sola compra, anulados y varias e
   const c = ID(152), m = ID(153); await db.query(`insert into mayoristas(id,nombre,empresa,marca) values ('${m}','R','Ritmo Uno','Brotes Asiáticos')`)
   await db.query(`insert into ven_clientes(id,tenant_id,mayorista_id,nombre_comercial,region,comuna,zona_id,vendedor_id) select '${c}',tenant_id,'${m}','Ritmo Uno','Valparaíso',' quilpue ',zona_id,vendedor_id from ven_clientes where id='${CAFE}'`)
   const con = async (ds, estado = 'entregado') => { await db.query('delete from mayorista_pedidos where mayorista_id=$1', [m]); for (const d of ds) await db.query(`insert into mayorista_pedidos(mayorista_id,numero_pedido,estado,total,created_at) values ($1,$2,$3,1000,now()-make_interval(days=>$4))`, [m, u(), estado, d]); return rpc(db, VALPO, 'ven_cliente', { p_id: c }) }
-  for (const [ds, r, n] of [[[], 'sin_compra', null], [[5], 'una_compra', null], [[5, 5], 'una_compra', null], [[2, 8, 16], 'semanal', 7], [[2, 12], 'semanal', 10], [[2, 13], 'quincenal', 11], [[2, 16, 30], 'quincenal', 14], [[2, 22], 'quincenal', 20], [[2, 23], 'mensual', 21],
+  for (const [ds, r, n] of [[[], 'sin_compra', null], [[5], 'una_compra', null], [[5, 5], 'una_compra', null], [[2, 8, 16], 'semanal', 6], [[2, 12], 'semanal', 10], [[2, 13], 'quincenal', 11], [[2, 16, 30], 'quincenal', 14], [[2, 22], 'quincenal', 20], [[2, 23], 'mensual', 21],
     [[2, 32, 62], 'mensual', 30], [[2, 47], 'mensual', 45], [[2, 48], 'espaciada', 46], [[2, 9, 16, 60, 67], 'semanal', 7]]) { const f = await con(ds); assert.equal(f.recompra, r, ds.join()); assert.equal(f.ritmo_dias, n, ds.join()) }
   assert.equal((await con([2, 9], 'cancelado')).recompra, 'sin_compra')
   const f = await con([2, 9]); assert.equal(f.proxima_compra, (await db.query(`select (ven__fecha(now())+5)::text d`)).rows[0].d)
-  await con([])
+  // Alertas al ritmo propio: con 3 compras o más; antes, regla general 10/20/30
+  const ritmo = (d, g, k) => Array.from({ length: k }, (_, i) => d + i * g)
+  for (const [d, g, k, e] of [[10, 7, 4, 'activo'], [11, 7, 4, 'requiere_seguimiento'], [14, 7, 4, 'requiere_seguimiento'], [15, 7, 4, 'en_riesgo'], [21, 7, 4, 'en_riesgo'], [22, 7, 4, 'inactivo'], [17, 14, 3, 'activo'], [18, 14, 3, 'requiere_seguimiento'], [29, 14, 3, 'en_riesgo'], [43, 14, 3, 'inactivo'],
+    [36, 30, 3, 'activo'], [37, 30, 3, 'requiere_seguimiento'], [61, 30, 3, 'en_riesgo'], [91, 30, 3, 'inactivo'], [10, 1, 5, 'activo'], [11, 1, 5, 'requiere_seguimiento'], [25, 30, 2, 'en_riesgo'], [36, 30, 2, 'inactivo']]) assert.equal((await con(ritmo(d, g, k))).actividad, e, `${d} días, cada ${g}, ${k} compras`)
+  assert.equal((await con([2, 62, 69])).actividad, 'recuperado'); assert.equal((await con([2, 24, 31, 38])).actividad, 'activo', 'un ritmo corto no regala recuperados'); assert.equal((await con([2, 34, 64])).actividad, 'activo', 'el cliente mensual no es recuperado')
+  await con(ritmo(12, 7, 4)); const al = (await rpc(db, VALPO, 'ven_notificaciones')).find(a => a.cliente_id === c && a.tipo === 'sin_comprar'); assert.match(al.detalle, /12 días sin comprar. Suele comprar cada 7 días/)
+  const n = async a => (await rpc(db, VALPO, 'ven_buscar', { p_filtros: { actividad: a } })).total_clientes, pa = await rpc(db, VALPO, 'ven_panel'); assert.equal(await n('atrasado'), pa.sin_comprar); assert.equal(await n('por_perder'), pa.en_riesgo)
+  await db.query('update ven_clientes set frecuencia_dias=20 where id=$1', [c]); assert.equal((await con(ritmo(12, 7, 4))).actividad, 'activo', 'el plazo anotado a mano manda')
+  await con([]); await db.query('delete from ven_alertas where cliente_id=$1', [c]); await db.query('update ven_clientes set frecuencia_dias=null where id=$1', [c])
 })
 test('agrupar: cuenta por comuna, estado y recompra, cuadra con los filtros y no revela lo ajeno', async () => {
   const b = (quien, f) => rpc(db, quien, 'ven_buscar', { p_filtros: f, p_limite: 50 })
