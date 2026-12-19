@@ -19,7 +19,7 @@ import crypto from 'node:crypto'
 import { createServerClient } from '@/lib/supabase/server'
 import { generarRespuesta } from '@/lib/whatsapp/responder'
 import { enviarWhatsApp } from '@/lib/whatsapp/send'
-import { buscarPedidoPorTelefono, registrarAlertaHumano, registrarComunicacion } from '@/lib/whatsapp/datos'
+import { buscarPedidoPorTelefono, registrarAlertaHumano, registrarComunicacion, cargarInfoMarca } from '@/lib/whatsapp/datos'
 
 export const runtime = 'nodejs' // necesitamos crypto + el cuerpo crudo
 export const dynamic = 'force-dynamic'
@@ -108,11 +108,14 @@ export async function POST(req: NextRequest) {
   // Procesamos best-effort; cualquier fallo se loguea pero devolvemos 200.
   if (mensajes.length) {
     const db = createServerClient()
+    // Configuración editable de la marca (lo que Naty ajusta en el panel).
+    // Best-effort: si falla, cargarInfoMarca devuelve el default.
+    const info = await cargarInfoMarca(db)
     for (const { from, texto } of mensajes) {
       try {
         const pedido = await buscarPedidoPorTelefono(db, from)
         const efectivo = texto.trim() || 'hola' // mensaje no-texto → saludo/ayuda
-        const respuesta = await generarRespuesta(efectivo, { pedido })
+        const respuesta = await generarRespuesta(efectivo, { pedido, info })
 
         const envio = await enviarWhatsApp(from, respuesta.texto)
         if (!envio.ok) {

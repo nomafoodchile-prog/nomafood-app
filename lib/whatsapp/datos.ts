@@ -9,7 +9,11 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizarTelefonoCL } from '@/lib/whatsapp'
-import type { PedidoResumen, Respuesta } from '@/lib/whatsapp/responder'
+import { BROTES_INFO, type PedidoResumen, type Respuesta, type InfoMarca } from '@/lib/whatsapp/responder'
+
+// Clave única en app_config donde se guarda la configuración editable del bot
+// (lo que Naty modifica desde el panel Gerencia › Bot WhatsApp).
+export const CLAVE_INFO_WHATSAPP = 'whatsapp_brotes_info'
 
 type Row = Record<string, unknown>
 const S = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -138,4 +142,79 @@ export async function registrarComunicacion(
       estado: 'enviado',
     })
   } catch { /* bitácora best-effort */ }
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Configuración EDITABLE del bot (datos de marca) — lectura y saneado.
+//
+// El cerebro (responder.ts) trae un VALOR POR DEFECTO en BROTES_INFO. En vivo,
+// el bot usa lo que Naty edita desde el panel de la Central, guardado como JSON
+// en app_config.clave = 'whatsapp_brotes_info'. Aquí lo leemos y lo saneamos
+// (nunca confiamos ciegamente en el JSON guardado: tipamos y acotamos).
+// ───────────────────────────────────────────────────────────────────────────
+
+const str = (v: unknown, max = 1200): string => S(v).slice(0, max).trim()
+const num = (v: unknown, fallback: number): number => {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : fallback
+}
+const lista = (v: unknown, maxItems = 40, maxLen = 120): string[] => {
+  const arr = Array.isArray(v)
+    ? v
+    : typeof v === 'string'
+      ? v.split(/[\n,]/) // tolera "a, b, c" o una por línea
+      : []
+  return arr
+    .map(x => S(x).slice(0, maxLen).trim())
+    .filter(Boolean)
+    .slice(0, maxItems)
+}
+
+/**
+ * Convierte un objeto cualquiera (JSON guardado o body del panel) en un
+ * InfoMarca válido, combinándolo sobre el default. PURO y defensivo: campos
+ * ausentes o inválidos caen al default. Útil tanto para leer como para guardar.
+ */
+export function sanitizarInfo(raw: unknown): InfoMarca {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const d = (o.despacho && typeof o.despacho === 'object' ? o.despacho : {}) as Record<string, unknown>
+  const saludo = str(o.saludo, 600)
+  const cierre = str(o.cierre_humano, 600)
+  return {
+    marca: str(o.marca, 80) || BROTES_INFO.marca,
+    que_es: str(o.que_es, 400) || BROTES_INFO.que_es,
+    web: str(o.web, 200) || BROTES_INFO.web,
+    despacho: {
+      costo_clp: num(d.costo_clp, BROTES_INFO.despacho.costo_clp),
+      zona: str(d.zona, 300) || BROTES_INFO.despacho.zona,
+      excepciones: 'excepciones' in d ? lista(d.excepciones) : BROTES_INFO.despacho.excepciones,
+      nota: str(d.nota, 600) || BROTES_INFO.despacho.nota,
+    },
+    horarios: str(o.horarios, 600) || BROTES_INFO.horarios,
+    como_comprar: str(o.como_comprar, 800) || BROTES_INFO.como_comprar,
+    productos_destacados: 'productos_destacados' in o ? lista(o.productos_destacados) : BROTES_INFO.productos_destacados,
+    medios_pago: str(o.medios_pago, 600) || BROTES_INFO.medios_pago,
+    ...(saludo ? { saludo } : {}),
+    ...(cierre ? { cierre_humano: cierre } : {}),
+  }
+}
+
+/**
+ * Lee la configuración editable del bot desde app_config y la devuelve saneada
+ * y combinada sobre el default. Best-effort: ante cualquier fallo (sin fila,
+ * JSON inválido, error de BD) devuelve el default (BROTES_INFO). Nunca lanza.
+ */
+export async function cargarInfoMarca(db: SupabaseClient): Promise<InfoMarca> {
+  try {
+    const { data, error } = await db
+      .from('app_config')
+      .select('valor')
+      .eq('clave', CLAVE_INFO_WHATSAPP)
+      .maybeSingle()
+    if (error || !data?.valor) return BROTES_INFO
+    const parsed = typeof data.valor === 'string' ? JSON.parse(data.valor) : data.valor
+    return sanitizarInfo(parsed)
+  } catch {
+    return BROTES_INFO
+  }
 }
