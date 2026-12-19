@@ -63,6 +63,7 @@ interface Producto {
   imagen_url?: string
   foto_oficial_url?: string
   descripcion?: string
+  es_propio?: boolean
 }
 
 interface CartItem {
@@ -114,6 +115,8 @@ function fmt(n: number) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
 }
 const esMarcaPropia = (cat: string) => MARCA_PROPIA.includes((cat || '').trim().toLowerCase())
+// Producto propio: usa el flag del API (es_propio) y, si no viene, el nombre de categoría.
+const esPropioProd = (p: Producto) => p.es_propio ?? esMarcaPropia(p.categoria)
 
 /* CSS de la identidad (scoped bajo .pm). */
 const PM_CSS = `
@@ -512,15 +515,23 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   }
 
   /* ── Filtrado + agrupación de catálogo ── */
+  // Categorías que contienen producción propia (para ordenarlas primero y marcarlas).
+  const catPropia = useMemo(() => {
+    const s = new Set<string>()
+    for (const p of catalogo) if (esPropioProd(p)) s.add(p.categoria)
+    return s
+  }, [catalogo])
+  const esCatPropia = (c: string) => catPropia.has(c)
+
   const categorias = useMemo(() => {
     const cats = Array.from(new Set(catalogo.map(p => p.categoria).filter(Boolean)))
     // marca propia primero, resto alfabético
     return cats.sort((a, b) => {
-      const pa = esMarcaPropia(a) ? 0 : 1, pb = esMarcaPropia(b) ? 0 : 1
+      const pa = catPropia.has(a) ? 0 : 1, pb = catPropia.has(b) ? 0 : 1
       if (pa !== pb) return pa - pb
       return a.localeCompare(b, 'es')
     })
-  }, [catalogo])
+  }, [catalogo, catPropia])
 
   const catalogoFiltrado = useMemo(() => {
     return catalogo.filter(p => {
@@ -544,8 +555,13 @@ export default function PortalMayoristas({ params }: { params: { token: string }
     return orden.filter(c => porCat.has(c)).map(c => ({ cat: c, items: porCat.get(c)! }))
   }, [catalogoFiltrado, categorias])
 
-  // fotos para el hero
-  const heroFotos = useMemo(() => catalogo.filter(p => p.foto_oficial_url).slice(0, 6), [catalogo])
+  // fotos para el hero: PRIMERO nuestros productos (bifecitos, pechuguitas, tutos…), luego el resto
+  const heroFotos = useMemo(() => {
+    const conFoto = catalogo.filter(p => p.foto_oficial_url)
+    const propios = conFoto.filter(esPropioProd)
+    const resto = conFoto.filter(p => !esPropioProd(p))
+    return [...propios, ...resto].slice(0, 6)
+  }, [catalogo])
   // sugerencia cruzada (no en carrito, con stock)
   const sugerido = useMemo(() =>
     catalogo.find(p => !cart.some(c => c.producto_id === p.id) && (p.stock_actual > 0 || p.modalidad_produccion === 'contra_pedido')),
@@ -775,7 +791,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
               <span style={{ width: 1, background: 'var(--pm-linea)', margin: '2px 4px' }} />
               <button className={`pm-chip ${catFilter === 'todas' ? 'on' : ''}`} onClick={() => setCatFilter('todas')}>Todas</button>
               {categorias.map(cat => (
-                <button key={cat} className={`pm-chip ${esMarcaPropia(cat) ? 'propia' : ''} ${catFilter === cat ? 'on' : ''}`} onClick={() => setCatFilter(cat)}>{cat}</button>
+                <button key={cat} className={`pm-chip ${esCatPropia(cat) ? 'propia' : ''} ${catFilter === cat ? 'on' : ''}`} onClick={() => setCatFilter(cat)}>{cat}</button>
               ))}
             </>
           )}
@@ -879,7 +895,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
               ) : grupos.map(g => (
                 <section key={g.cat} className="pm-sec">
                   <div className="pm-sec-head">
-                    {esMarcaPropia(g.cat) && <span className="pm-ribbon"><Star className="w-3 h-3" /> Primero lo nuestro</span>}
+                    {esCatPropia(g.cat) && <span className="pm-ribbon"><Star className="w-3 h-3" /> Primero lo nuestro</span>}
                     <h3>{g.cat}</h3>
                     <span className="meta">{g.items.length} producto{g.items.length !== 1 ? 's' : ''}</span>
                   </div>
@@ -888,7 +904,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
                       const inCart = cart.find(i => i.producto_id === prod.id)
                       const isExpanded = expandedProduct === prod.id
                       const sinStock = prod.stock_actual <= 0 && prod.modalidad_produccion !== 'contra_pedido'
-                      const propia = esMarcaPropia(prod.categoria)
+                      const propia = esPropioProd(prod)
                       return (
                         <article key={prod.id} className={`pm-card ${propia ? 'propia' : ''} ${sinStock ? 'off' : ''}`}>
                           <div className="pm-ph">

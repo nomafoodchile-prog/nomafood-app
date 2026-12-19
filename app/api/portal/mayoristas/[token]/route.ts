@@ -53,6 +53,9 @@ export async function GET(
         ...p,
         precio_lista: p.precio,
         precio_mayorista: Number((p.precio * (1 - mayorista.descuento_pct / 100)).toFixed(2)),
+        // Producto propio (producción Brotes) vs. insumo importado (reventa).
+        // Sirve para destacar la marca propia primero en el portal.
+        es_propio: String((p as { tipo_producto?: string }).tipo_producto) !== 'reventa',
       }))
 
     // Pedidos recientes (últimos 10)
