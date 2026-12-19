@@ -188,8 +188,9 @@ const PM_CSS = `
 .pm-card:hover{transform:translateY(-2px);box-shadow:0 12px 30px -18px rgba(22,49,30,.5);border-color:var(--pm-oro)}
 .pm-card.propia{border-color:rgba(201,162,78,.65);box-shadow:0 0 0 1px rgba(201,162,78,.28) inset}
 .pm-card.off{opacity:.6}
-.pm-ph{aspect-ratio:1/1;position:relative;background:linear-gradient(160deg,var(--pm-beige2),#eef3e6);display:grid;place-items:center;border-bottom:1px solid var(--pm-linea);padding:8px}
-.pm-ph img{max-width:100%;max-height:100%;object-fit:contain}
+.pm-ph{aspect-ratio:1/1;position:relative;background:#fff;display:grid;place-items:center;border-bottom:1px solid var(--pm-linea);padding:10px}
+.pm-ph img{width:100%;height:100%;object-fit:contain;object-position:center}
+.pm-ph.sinfoto{background:linear-gradient(160deg,var(--pm-beige2),#eef3e6)}
 .pm-ph .noimg{text-align:center;color:var(--pm-gris);font-size:11px;padding:6px}
 .pm-ph .noimg b{display:block;color:var(--pm-pino);font-size:11.5px;opacity:.75}
 .pm-tagrow{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;z-index:1}
@@ -907,7 +908,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
                       const propia = esPropioProd(prod)
                       return (
                         <article key={prod.id} className={`pm-card ${propia ? 'propia' : ''} ${sinStock ? 'off' : ''}`}>
-                          <div className="pm-ph">
+                          <div className={`pm-ph ${prod.foto_oficial_url ? '' : 'sinfoto'}`}>
                             <div className="pm-tagrow">
                               {propia ? <span className="pm-tag propia">Nuestra marca</span> : <span />}
                               {sinStock ? <span className="pm-tag off">Sin stock</span> : <span />}
