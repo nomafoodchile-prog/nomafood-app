@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Search, Loader2, RefreshCw, Plus, Check, ArrowLeft, ChevronDown, ChevronRight, FileText, Upload } from 'lucide-react'
+import { Search, Loader2, RefreshCw, Plus, Check, ArrowLeft, ChevronDown, ChevronRight, FileText, Upload, Store } from 'lucide-react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import { ProveedoresProducto } from '@/components/central/ProveedoresProducto'
@@ -227,6 +227,7 @@ export default function ProductosPage() {
           <div className="flex gap-2">
             <button onClick={() => { setLoading(true); cargarLista() }} className="flex items-center gap-2 text-sm text-gray-600 border border-gray-200 rounded-lg px-3 py-2 hover:border-[#307139]"><RefreshCw size={15} /> Actualizar</button>
             <Link href="/comercial/productos-carga" className="flex items-center gap-2 text-sm text-[#1F4D27] border border-[#307139]/50 bg-[#f5efdf]/40 rounded-lg px-3 py-2 hover:border-[#307139]"><Upload size={15} /> Carga rápida (Excel)</Link>
+            <Link href="/comercial/productos-catalogo" className="flex items-center gap-2 text-sm text-[#1F4D27] border border-[#307139]/50 bg-[#f5efdf]/40 rounded-lg px-3 py-2 hover:border-[#307139]"><Store size={15} /> Insumos catálogo Brotes</Link>
             <button onClick={() => setNuevo({ tipo_producto: 'terminado_fabricado' })} className="noma-btn-primary flex items-center gap-2 text-sm"><Plus size={16} /> Agregar producto</button>
           </div>
         </div>
