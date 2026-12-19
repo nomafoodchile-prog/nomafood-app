@@ -7,6 +7,7 @@ import { CATALOGO_INSUMOS_BROTES, prepararInsumo, MARCA_PORTAL_BROTES } from '@/
 
 type Res = { nombre: string; estado: 'creado' | 'actualizado' | 'error'; detalle?: string }
 type Resp = { ok: true; creados: number; actualizados: number; errores: number; resultados: Res[] }
+type RespFotos = { ok: true; vinculadas: number; ya_tenian: number; sin_foto: number; sin_producto: number }
 
 const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
 
@@ -14,6 +15,8 @@ export default function CatalogoInsumosPage() {
   const [enviando, setEnviando] = useState(false)
   const [resp, setResp] = useState<Resp | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [vinculando, setVinculando] = useState(false)
+  const [respFotos, setRespFotos] = useState<RespFotos | null>(null)
 
   // Vista previa derivada del catálogo (misma fuente que usa el import real).
   const grupos = useMemo(() => {
@@ -38,6 +41,20 @@ export default function CatalogoInsumosPage() {
       setError('Error de red al importar')
     } finally {
       setEnviando(false)
+    }
+  }
+
+  async function vincularFotos() {
+    setVinculando(true); setError(null); setRespFotos(null)
+    try {
+      const r = await fetch('/api/central/productos/vincular-fotos', { method: 'POST' })
+      const j = await r.json()
+      if (!r.ok) { setError(j.error || 'Error al vincular fotos'); return }
+      setRespFotos(j as RespFotos)
+    } catch {
+      setError('Error de red al vincular fotos')
+    } finally {
+      setVinculando(false)
     }
   }
 
@@ -79,6 +96,25 @@ export default function CatalogoInsumosPage() {
           <span className="text-sm text-gray-600">
             <b className="text-[#1F4D27]">{resp.creados}</b> creados · <b className="text-[#1F4D27]">{resp.actualizados}</b> actualizados
             {resp.errores > 0 && <> · <b className="text-red-600">{resp.errores}</b> con error</>}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-3 mb-5">
+        <button
+          onClick={vincularFotos}
+          disabled={vinculando}
+          className="inline-flex items-center gap-2 text-sm text-[#1F4D27] border border-[#307139]/50 bg-[#f5efdf]/40 rounded-lg px-3 py-2 hover:border-[#307139] disabled:opacity-60"
+        >
+          {vinculando ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
+          {vinculando ? 'Vinculando fotos…' : 'Vincular fotos desde Medios'}
+        </button>
+        {respFotos && (
+          <span className="text-sm text-gray-600">
+            <b className="text-[#1F4D27]">{respFotos.vinculadas}</b> fotos vinculadas
+            {respFotos.ya_tenian > 0 && <> · {respFotos.ya_tenian} ya tenían</>}
+            {respFotos.sin_foto > 0 && <> · <b className="text-amber-600">{respFotos.sin_foto}</b> sin foto en Medios</>}
+            {respFotos.sin_producto > 0 && <> · {respFotos.sin_producto} sin crear aún</>}
           </span>
         )}
       </div>
