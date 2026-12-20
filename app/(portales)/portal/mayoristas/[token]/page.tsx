@@ -117,6 +117,9 @@ function fmt(n: number) {
 const esMarcaPropia = (cat: string) => MARCA_PROPIA.includes((cat || '').trim().toLowerCase())
 // Producto propio: usa el flag del API (es_propio) y, si no viene, el nombre de categoría.
 const esPropioProd = (p: Producto) => p.es_propio ?? esMarcaPropia(p.categoria)
+// Categoría efectiva: si el producto no trae categoría, los propios caen en
+// "Nuestra marca" (no en "Sin categoría") y el resto en "Otros productos".
+const catOf = (p: Producto) => (p.categoria || '').trim() || (esPropioProd(p) ? 'Nuestra marca' : 'Otros productos')
 
 /* CSS de la identidad (scoped bajo .pm). */
 const PM_CSS = `
@@ -519,13 +522,13 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   // Categorías que contienen producción propia (para ordenarlas primero y marcarlas).
   const catPropia = useMemo(() => {
     const s = new Set<string>()
-    for (const p of catalogo) if (esPropioProd(p)) s.add(p.categoria)
+    for (const p of catalogo) if (esPropioProd(p)) s.add(catOf(p))
     return s
   }, [catalogo])
   const esCatPropia = (c: string) => catPropia.has(c)
 
   const categorias = useMemo(() => {
-    const cats = Array.from(new Set(catalogo.map(p => p.categoria).filter(Boolean)))
+    const cats = Array.from(new Set(catalogo.map(catOf).filter(Boolean)))
     // marca propia primero, resto alfabético
     return cats.sort((a, b) => {
       const pa = catPropia.has(a) ? 0 : 1, pb = catPropia.has(b) ? 0 : 1
@@ -536,7 +539,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
 
   const catalogoFiltrado = useMemo(() => {
     return catalogo.filter(p => {
-      const matchCat = catFilter === 'todas' || p.categoria === catFilter
+      const matchCat = catFilter === 'todas' || catOf(p) === catFilter
       const q = busqueda.toLowerCase()
       const matchBus = !q || p.nombre.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q)
       return matchCat && matchBus
@@ -547,12 +550,12 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   const grupos = useMemo(() => {
     const porCat = new Map<string, Producto[]>()
     for (const p of catalogoFiltrado) {
-      const k = p.categoria || 'Sin categoría'
+      const k = catOf(p)
       if (!porCat.has(k)) porCat.set(k, [])
       porCat.get(k)!.push(p)
     }
     const orden = [...categorias]
-    if (porCat.has('Sin categoría') && !orden.includes('Sin categoría')) orden.push('Sin categoría')
+    for (const k of porCat.keys()) if (!orden.includes(k)) orden.push(k)
     return orden.filter(c => porCat.has(c)).map(c => ({ cat: c, items: porCat.get(c)! }))
   }, [catalogoFiltrado, categorias])
 

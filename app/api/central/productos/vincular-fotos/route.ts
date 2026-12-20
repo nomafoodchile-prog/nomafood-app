@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSupabase } from '@/lib/supabase/auth-server'
 import { createServerClient } from '@/lib/supabase/server'
-import { CATALOGO_INSUMOS_BROTES, MARCA_PORTAL_BROTES } from '@/lib/central/catalogo-insumos-brotes'
+import { MARCA_PORTAL_BROTES } from '@/lib/central/catalogo-insumos-brotes'
 
 export const runtime = 'nodejs'
 
@@ -74,24 +74,19 @@ export async function POST(_req: NextRequest) {
     return NextResponse.json({ error: 'No encontré imágenes en Medios. Sube primero las fotos.' }, { status: 404 })
   }
 
-  // Productos Brotes existentes (por nombre normalizado).
+  // TODOS los productos Brotes sin foto (insumos importados + marca propia).
+  // Antes solo recorría los 33 insumos; ahora cubre también los productos propios
+  // (p.ej. los granel) para que una sola pasada les pegue su foto de Medios.
   const { data: productos } = await db.from('products')
     .select('id, nombre, foto_oficial_url').eq('marca', MARCA_PORTAL_BROTES)
-  const porNombre = new Map<string, { id: string; foto: string | null }>()
-  for (const p of (productos || []) as Array<{ id: string; nombre: string; foto_oficial_url: string | null }>) {
-    porNombre.set(slugify(p.nombre), { id: p.id, foto: p.foto_oficial_url })
-  }
 
   const resultados: Resultado[] = []
-  for (const insumo of CATALOGO_INSUMOS_BROTES) {
-    const key = slugify(insumo.nombre)
-    const prod = porNombre.get(key)
-    if (!prod) { resultados.push({ nombre: insumo.nombre, estado: 'sin_producto' }); continue }
-    if (prod.foto && prod.foto.trim()) { resultados.push({ nombre: insumo.nombre, estado: 'ya_tenia' }); continue }
-    const url = buscarFoto(medios, insumo.nombre)
-    if (!url) { resultados.push({ nombre: insumo.nombre, estado: 'sin_foto' }); continue }
-    const { error } = await db.from('products').update({ foto_oficial_url: url }).eq('id', prod.id)
-    resultados.push({ nombre: insumo.nombre, estado: error ? 'sin_foto' : 'vinculada' })
+  for (const p of (productos || []) as Array<{ id: string; nombre: string; foto_oficial_url: string | null }>) {
+    if (p.foto_oficial_url && p.foto_oficial_url.trim()) { resultados.push({ nombre: p.nombre, estado: 'ya_tenia' }); continue }
+    const url = buscarFoto(medios, p.nombre)
+    if (!url) { resultados.push({ nombre: p.nombre, estado: 'sin_foto' }); continue }
+    const { error } = await db.from('products').update({ foto_oficial_url: url }).eq('id', p.id)
+    resultados.push({ nombre: p.nombre, estado: error ? 'sin_foto' : 'vinculada' })
   }
 
   return NextResponse.json({
