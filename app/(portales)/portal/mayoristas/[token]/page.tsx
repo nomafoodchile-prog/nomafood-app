@@ -300,6 +300,8 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   const [showCart, setShowCart]     = useState(false)   // drawer móvil
   const [direcciones, setDirecciones] = useState<any[]>([])
   const [pedidosHabilitados, setPedidosHabilitados] = useState(false)
+  const [beneficios, setBeneficios] = useState<{ cliente_nuevo: boolean; cupon_pct: number; meta_canje: number; puntos_disponibles: number } | null>(null)
+  const [canjeOn, setCanjeOn] = useState(false)  // el cliente eligió canjear sus puntos
 
   // Filtros catálogo
   const [busqueda, setBusqueda]     = useState('')
@@ -399,6 +401,7 @@ export default function PortalMayoristas({ params }: { params: { token: string }
       setPedidos(data.pedidos || [])
       setDirecciones(data.direcciones || [])
       setPedidosHabilitados(data.pedidos_habilitados === true)
+      setBeneficios(data.beneficios || null)
       setError(null)
     } catch {
       setOnline(false)
@@ -470,11 +473,23 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   const bajoMinimo   = cartCount > 0 && cartTotal < MINIMO_NETO
   const faltanteMin  = Math.max(0, MINIMO_NETO - cartTotal)
   const cartDespacho = cartCount > 0 ? DESPACHO : 0
-  const cartIva      = Math.round(cartTotal * IVA_PCT / 100)  // IVA solo sobre productos
-  const cartTotalIva = cartTotal + cartIva + cartDespacho     // + despacho ($3.500 IVA incl.)
+
+  // ── Beneficios (reflejo visual; el servidor recalcula y manda en el checkout) ──
+  const META_CANJE    = beneficios?.meta_canje ?? 10000
+  const clienteNuevo  = beneficios?.cliente_nuevo === true
+  const cuponPct      = beneficios?.cupon_pct ?? 10
+  const canjeDispo    = beneficios?.puntos_disponibles ?? (mayorista?.puntos_disponibles || 0)
+  const canjeElegible = !clienteNuevo && canjeDispo >= META_CANJE && cartCount > 0
+  const canjeActivo   = canjeOn && canjeElegible
+  // Cupón 1ª compra (si NO se canjea) o canje (si está activo). No combinables.
+  const cuponMonto = (!canjeActivo && clienteNuevo && cartCount > 0) ? Math.round(cartTotal * cuponPct / 100) : 0
+  const netoFinal  = cartTotal - cuponMonto
+  const cartIva    = Math.round(netoFinal * IVA_PCT / 100)       // IVA sobre el neto (con cupón si aplica)
+  const brutoPre   = netoFinal + cartIva + cartDespacho
+  const canjeMonto = canjeActivo ? Math.min(canjeDispo, brutoPre) : 0
+  const cartTotalIva = Math.max(0, brutoPre - canjeMonto)        // total final a pagar
 
   // BROTES CARD (fidelización)
-  const META_CANJE = 10000
   const ptsDisp    = mayorista?.puntos_disponibles || 0
   const ptsPend    = mayorista?.puntos_pendientes || 0
   const ptsFaltan  = Math.max(0, META_CANJE - ptsDisp)
@@ -497,11 +512,13 @@ export default function PortalMayoristas({ params }: { params: { token: string }
           fecha_entrega_req: null,
           direccion_entrega: checkoutDir || null,
           metodo_pago: metodoPago,
+          canje_puntos: canjeActivo ? canjeMonto : 0,
         }),
       })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error || 'Error al crear pedido')
       setCart([])
+      setCanjeOn(false)
       setShowCart(false)
       setShowCheckout(false)
       setOrderSuccess({ numero: data.numero, total: data.total, init_point: data.init_point ?? null, metodo: data.metodo, transferencia: data.transferencia ?? null })
@@ -714,10 +731,27 @@ export default function PortalMayoristas({ params }: { params: { token: string }
           </>
         )}
         <div className="pm-tline"><span>Neto productos</span><span>{fmt(cartTotal)}</span></div>
+        {cuponMonto > 0 && (
+          <div className="pm-tline save"><span>🎁 Cupón 1ª compra −{cuponPct}%</span><span>-{fmt(cuponMonto)}</span></div>
+        )}
         <div className="pm-tline"><span>IVA {IVA_PCT}%</span><span>{fmt(cartIva)}</span></div>
         <div className="pm-tline"><span>Despacho (RM · IVA incl.)</span><span>{cartDespacho ? fmt(cartDespacho) : '—'}</span></div>
+        {canjeMonto > 0 && (
+          <div className="pm-tline save"><span>★ Canje {nfmt(canjeMonto)} pts Brotes Card</span><span>-{fmt(canjeMonto)}</span></div>
+        )}
         <div className="pm-tline grand"><span>Total a pagar</span><b>{fmt(cartTotalIva)}</b></div>
-        <div className="pm-pts-earn"><Star className="w-3.5 h-3.5" /> Acumulas {nfmt(Math.round(cartTotal * 0.015))} puntos Brotes Card</div>
+        {canjeElegible && (
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '10px 0 2px', fontSize: 12.5, color: 'var(--pm-pino)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={canjeOn} onChange={e => setCanjeOn(e.target.checked)} style={{ marginTop: 2, accentColor: 'var(--pm-verde)' }} />
+            <span>Canjear mis <b>{nfmt(canjeDispo)} puntos</b> Brotes Card en este pedido (−{fmt(Math.min(canjeDispo, brutoPre))})</span>
+          </label>
+        )}
+        {cuponMonto > 0 && (
+          <div className="pm-note" style={{ marginTop: 8, color: '#1F4D27' }}>🎁 Tu <b>10% de primera compra</b> ya está aplicado.</div>
+        )}
+        {!canjeMonto && cuponMonto === 0 && (
+          <div className="pm-pts-earn"><Star className="w-3.5 h-3.5" /> Acumulas {nfmt(Math.round(netoFinal * 0.015))} puntos Brotes Card</div>
+        )}
 
         {!pedidosHabilitados && (
           <div className="pm-note" style={{ marginTop: 10, color: '#7a5a12' }}>Pedidos en marcha blanca — muy pronto podrás comprar. 🌱</div>
@@ -857,8 +891,10 @@ export default function PortalMayoristas({ params }: { params: { token: string }
                 <p style={{ fontSize: 11, color: 'var(--pm-oro2)', margin: '0 0 10px' }}>{cart.length} producto{cart.length !== 1 ? 's' : ''} · {cartCount} unidades</p>
                 {(mayorista?.descuento_pct || 0) > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#cdd8cf', marginBottom: 4 }}><span>Ahorro ({mayorista?.descuento_pct}%)</span><span style={{ color: '#7fd99a' }}>-{fmt(cartAhorro)}</span></div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#cdd8cf', marginBottom: 4 }}><span>Neto</span><span>{fmt(cartTotal)}</span></div>
+                {cuponMonto > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#cdd8cf', marginBottom: 4 }}><span>🎁 Cupón 1ª compra (−{cuponPct}%)</span><span style={{ color: '#7fd99a' }}>-{fmt(cuponMonto)}</span></div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#cdd8cf', marginBottom: 4 }}><span>IVA ({IVA_PCT}%)</span><span>{fmt(cartIva)}</span></div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#cdd8cf', marginBottom: 8 }}><span>Despacho</span><span>{fmt(cartDespacho)}</span></div>
+                {canjeMonto > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#cdd8cf', marginBottom: 8 }}><span>★ Canje {nfmt(canjeMonto)} pts</span><span style={{ color: '#7fd99a' }}>-{fmt(canjeMonto)}</span></div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 17, borderTop: '1px solid rgba(255,255,255,.12)', paddingTop: 8 }}><span>Total a pagar</span><span style={{ color: 'var(--pm-oro2)' }}>{fmt(cartTotalIva)}</span></div>
               </div>
 

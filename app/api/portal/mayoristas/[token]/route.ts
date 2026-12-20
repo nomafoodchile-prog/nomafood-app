@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
+import { calcularPuntos, esClienteNuevo, CUPON_PRIMERA_COMPRA_PCT, META_CANJE } from '@/lib/portal/beneficios'
 
 // El catálogo del portal (stock, precios) debe ser SIEMPRE en tiempo real:
 // sin esto Next cachea la respuesta y el cliente ve stock/precios viejos.
@@ -71,25 +72,13 @@ export async function GET(
       .order('created_at', { ascending: false })
       .limit(10)
 
-    // NOMMA CARD: puntos = 1,5% del neto. Disponibles = pedidos entregados;
-    // Pendientes = pedidos en curso (aún no entregados). Cancelados no suman.
-    // (Si aún no existen columnas neto/total, la query devuelve null → 0 puntos.)
-    const { data: paraPuntos } = await supabase
-      .from('mayorista_pedidos')
-      .select('estado, neto, total')
-      .eq('mayorista_id', mayorista.id)
-      .neq('estado', 'borrador')
-      .neq('estado', 'cancelado')
+    // Brotes Card: puntos = 1,5% del neto. Disponibles = pedidos entregados,
+    // menos lo ya canjeado. Pendientes = pedidos en curso. (Motor en lib/portal/beneficios.)
+    const { disponibles: puntos_disponibles, pendientes: puntos_pendientes } =
+      await calcularPuntos(supabase, mayorista.id)
 
-    const RATE = 0.015
-    let puntos_disponibles = 0
-    let puntos_pendientes = 0
-    for (const p of paraPuntos || []) {
-      const base = Number(p.neto) || Number(p.total) || 0
-      const pts = Math.floor(base * RATE)
-      if (p.estado === 'entregado') puntos_disponibles += pts
-      else puntos_pendientes += pts
-    }
+    // Cupón de primera compra: elegible solo si el cliente aún no tiene compras reales.
+    const cliente_nuevo = await esClienteNuevo(supabase, mayorista.id)
 
     // Direcciones de despacho del cliente (self-service; se aprueban en la Central)
     const { data: direcciones } = await supabase
@@ -112,6 +101,13 @@ export async function GET(
       pedidos: pedidos || [],
       direcciones: direcciones || [],
       pedidos_habilitados,
+      // Motor de beneficios (el servidor manda; el front solo lo muestra).
+      beneficios: {
+        cliente_nuevo,
+        cupon_pct: CUPON_PRIMERA_COMPRA_PCT,
+        meta_canje: META_CANJE,
+        puntos_disponibles,
+      },
     })
   } catch (e) {
     console.error('[portal/mayoristas] GET error:', e)

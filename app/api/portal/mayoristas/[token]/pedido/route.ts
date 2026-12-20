@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import { DATOS_TRANSFERENCIA } from '@/lib/transferencia'
+import { calcularPuntos, esClienteNuevo, CUPON_PRIMERA_COMPRA_PCT, META_CANJE } from '@/lib/portal/beneficios'
 
 const ES_UUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const TIPOS_INTERNOS = ['materia_prima', 'envase_insumo', 'preelaboracion']
@@ -132,8 +133,33 @@ export async function POST(
     }
 
     const despacho   = DESPACHO                            // $3.500 IVA incluido (monto fijo al total)
-    const iva        = Math.round(netoProd * IVA_PCT / 100)  // IVA solo sobre productos
-    const total      = Number((netoProd + iva + despacho).toFixed(2))  // + despacho = BRUTO a cobrar
+
+    // ── Motor de beneficios: cupón 1ª compra O canje de puntos (NO combinables) ──
+    // El servidor manda: nunca se confía el descuento que venga del navegador.
+    const canjeSolicitado = Math.max(0, Math.floor(Number(body.canje_puntos) || 0))
+    let cuponMonto = 0      // $ de descuento por cupón de primera compra
+    let puntosCanje = 0     // puntos canjeados (1 punto = $1)
+    let neto = netoProd     // base imponible (baja si aplica cupón)
+
+    if (canjeSolicitado > 0) {
+      // Canje tiene prioridad y EXCLUYE el cupón. Validación server-side.
+      const { disponibles } = await calcularPuntos(supabase, mayorista.id)
+      if (canjeSolicitado < META_CANJE) {
+        return NextResponse.json({ error: `El canje mínimo es de ${META_CANJE.toLocaleString('es-CL')} puntos.` }, { status: 400 })
+      }
+      if (canjeSolicitado > disponibles) {
+        return NextResponse.json({ error: `No tienes suficientes puntos disponibles (${disponibles.toLocaleString('es-CL')}).` }, { status: 400 })
+      }
+      const brutoPre = netoProd + Math.round(netoProd * IVA_PCT / 100) + despacho
+      puntosCanje = Math.min(canjeSolicitado, brutoPre)   // no se canjea más que el total
+    } else if (await esClienteNuevo(supabase, mayorista.id)) {
+      // Cupón automático de primera compra: 10% del neto de productos.
+      cuponMonto = Math.round(netoProd * CUPON_PRIMERA_COMPRA_PCT / 100)
+      neto = netoProd - cuponMonto
+    }
+
+    const iva        = Math.round(neto * IVA_PCT / 100)    // IVA sobre el neto (ya con cupón si aplica)
+    const total      = Math.max(0, Number((neto + iva + despacho - puntosCanje).toFixed(2)))
 
     // Crear pedido en Supabase
     // Método de pago elegido en el checkout ('transferencia' o 'mercadopago')
@@ -156,33 +182,57 @@ export async function POST(
     }
     const direccionFinal = (body.direccion_entrega && String(body.direccion_entrega).trim()) || dirCliente || null
 
+    // Marca el beneficio aplicado en las notas (respaldo legible para el Central
+    // aunque las columnas nuevas aún no existan).
+    const notaBeneficio = cuponMonto > 0
+      ? ` [Cupón 1ª compra −$${cuponMonto.toLocaleString('es-CL')}]`
+      : puntosCanje > 0
+        ? ` [Canje ${puntosCanje.toLocaleString('es-CL')} pts −$${puntosCanje.toLocaleString('es-CL')}]`
+        : ''
+    const notasFinal = `${body.notas || ''}${notaBeneficio}`.trim() || null
+
     const pedidoBase = {
       mayorista_id:       mayorista.id,
       estado:             'pendiente_pago', // se confirma (pagado) al aprobar MP o al confirmar la transferencia
       subtotal:           Number(subtotal.toFixed(2)),
       descuento_monto:    Number(descuento.toFixed(2)),
-      neto:               Number(netoProd.toFixed(2)),
+      neto:               Number(neto.toFixed(2)),        // neto ya con cupón (base imponible real)
       despacho:           despacho,
       iva:                iva,
       total:              total,
-      notas:              body.notas || null,
+      notas:              notasFinal,
       fecha_entrega_req:  body.fecha_entrega_req || null,
       direccion_entrega:  direccionFinal,
       telefono_entrega:   telCliente || null,
     }
+    // Columnas del motor de beneficios (pueden no existir aún en prod).
+    const beneficioCols = { cupon_monto: cuponMonto, puntos_canjeados: puntosCanje }
 
-    // Insert resiliente: si la columna metodo_pago aún no existe (SQL no corrido),
-    // reintenta sin ella para no bloquear la compra.
-    let { data: pedido, error: pErr } = await supabase
-      .from('mayorista_pedidos')
-      .insert({ ...pedidoBase, metodo_pago: metodoPago })
-      .select()
-      .single()
-    if (pErr) {
-      const retry = await supabase.from('mayorista_pedidos').insert(pedidoBase).select().single()
-      pedido = retry.data; pErr = retry.error
+    // Insert tolerante a columnas faltantes, pero A PRUEBA DE FALLOS para el canje:
+    // si hay canje y no se puede registrar `puntos_canjeados`, NO se crea el pedido
+    // (evita regalar el descuento sin descontar los puntos = doble gasto).
+    type PedidoRow = { id: string; numero_pedido?: string; total?: number }
+    let pedido: PedidoRow | null = null
+    let pErr: unknown = null
+    {
+      const full = await supabase.from('mayorista_pedidos')
+        .insert({ ...pedidoBase, metodo_pago: metodoPago, ...beneficioCols }).select().single()
+      pedido = full.data as PedidoRow | null; pErr = full.error
     }
-
+    if (pErr && puntosCanje > 0) {
+      return NextResponse.json(
+        { error: 'El canje de puntos no está disponible por ahora. Intenta tu pedido sin canjear puntos.' },
+        { status: 409 },
+      )
+    }
+    if (pErr) {
+      const r1 = await supabase.from('mayorista_pedidos').insert({ ...pedidoBase, metodo_pago: metodoPago }).select().single()
+      pedido = r1.data as PedidoRow | null; pErr = r1.error
+    }
+    if (pErr) {
+      const r2 = await supabase.from('mayorista_pedidos').insert(pedidoBase).select().single()
+      pedido = r2.data as PedidoRow | null; pErr = r2.error
+    }
     if (pErr || !pedido) throw pErr || new Error('Error al crear pedido')
 
     // Insertar líneas
@@ -221,32 +271,31 @@ export async function POST(
 
     if (accessToken) {
       try {
-        const mpItems = items.map((item: any) => ({
-          id:          item.producto_id || item.producto_sku || 'prod',
-          title:       item.producto_nombre,
-          quantity:    Number(item.cantidad),
-          unit_price:  Number(item.precio_final),   // precio neto por unidad
-          currency_id: 'CLP',
-        }))
-        // Línea de despacho (RM)
-        if (despacho > 0) {
-          mpItems.push({
-            id:          'despacho',
-            title:       'Despacho (RM)',
-            quantity:    1,
-            unit_price:  despacho,
-            currency_id: 'CLP',
-          })
+        // Mercado Pago no admite líneas negativas: si hay beneficio (cupón o canje)
+        // se cobra UNA línea consolidada por el total final (ya con el descuento).
+        const hayBeneficio = cuponMonto > 0 || puntosCanje > 0
+        const mpItems: Array<{ id: string; title: string; quantity: number; unit_price: number; currency_id: string }> =
+          hayBeneficio
+            ? [{
+                id:          'pedido',
+                title:       `Pedido Brotes N° ${pedido.numero_pedido || ''}`.trim(),
+                quantity:    1,
+                unit_price:  Math.round(total),
+                currency_id: 'CLP',
+              }]
+            : items.map((item: any) => ({
+                id:          item.producto_id || item.producto_sku || 'prod',
+                title:       item.producto_nombre,
+                quantity:    Number(item.cantidad),
+                unit_price:  Number(item.precio_final),   // precio neto por unidad
+                currency_id: 'CLP',
+              }))
+        // Líneas de despacho e IVA solo cuando NO hay beneficio (si hay, ya van en el total).
+        if (!hayBeneficio && despacho > 0) {
+          mpItems.push({ id: 'despacho', title: 'Despacho (RM)', quantity: 1, unit_price: despacho, currency_id: 'CLP' })
         }
-        // Línea de IVA para que el cobro total sea el BRUTO (neto + IVA 19%)
-        if (iva > 0) {
-          mpItems.push({
-            id:          'iva-19',
-            title:       'IVA 19%',
-            quantity:    1,
-            unit_price:  iva,
-            currency_id: 'CLP',
-          })
+        if (!hayBeneficio && iva > 0) {
+          mpItems.push({ id: 'iva-19', title: 'IVA 19%', quantity: 1, unit_price: iva, currency_id: 'CLP' })
         }
 
         const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
