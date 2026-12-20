@@ -80,7 +80,7 @@ export default function CatalogoInsumosPage() {
 
       <div className="flex items-start gap-2 text-xs text-[#1F4D27] bg-[#F8EDD9] rounded-lg px-3 py-2 mb-4">
         <ImageIcon size={14} className="mt-0.5 shrink-0" />
-        <span>Las <b>fotos</b> no se tocan acá: súbelas a Medios y pégalas después en cada ficha (Comercial › Productos, campo “Foto del producto (URL)”). Si un insumo ya existía, se <b>actualiza</b> (no se duplica) y su foto se conserva.</span>
+        <span>Las <b>fotos</b>: súbelas a Medios y luego usa <b>“Vincular fotos (auto)”</b> si el archivo se llama como el producto, o <b>“Emparejar fotos a mano”</b> para elegir cada imagen con miniaturas (recomendado si los nombres no coinciden). Si un insumo ya existía, se <b>actualiza</b> (no se duplica) y su foto se conserva.</span>
       </div>
 
       <div className="flex items-center gap-3 mb-5">
@@ -107,8 +107,14 @@ export default function CatalogoInsumosPage() {
           className="inline-flex items-center gap-2 text-sm text-[#1F4D27] border border-[#307139]/50 bg-[#f5efdf]/40 rounded-lg px-3 py-2 hover:border-[#307139] disabled:opacity-60"
         >
           {vinculando ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
-          {vinculando ? 'Vinculando fotos…' : 'Vincular fotos desde Medios'}
+          {vinculando ? 'Vinculando fotos…' : 'Vincular fotos desde Medios (auto)'}
         </button>
+        <Link
+          href="/comercial/productos-fotos"
+          className="inline-flex items-center gap-2 text-sm text-[#1F4D27] border border-[#307139]/50 bg-[#f5efdf]/40 rounded-lg px-3 py-2 hover:border-[#307139]"
+        >
+          <ImageIcon size={16} /> Emparejar fotos a mano
+        </Link>
         {respFotos && (
           <span className="text-sm text-gray-600">
             <b className="text-[#1F4D27]">{respFotos.vinculadas}</b> fotos vinculadas
