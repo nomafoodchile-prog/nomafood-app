@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Bot, RefreshCw, AlertTriangle, TrendingUp, Clock, Sparkles } from 'lucide-react'
+import { Bot, RefreshCw, AlertTriangle, TrendingUp, Clock, Sparkles, Send, MessageCircle } from 'lucide-react'
 
 type Prioridad = 'critica' | 'alta' | 'media' | 'baja'
 interface Informe { fuente: 'reglas' | 'ia'; titular: string; resumen: string; prioridades: string[]; generado: string }
@@ -147,7 +147,11 @@ export default function AgentePage() {
                           <span className="text-[10px] text-gray-400">{a.area}</span>
                         </div>
                         <p className="text-xs text-gray-500 mt-0.5">{a.mensaje}</p>
-                        {a.accion_sugerida && <p className="text-xs text-[#307139] mt-0.5">→ {a.accion_sugerida}</p>}
+                        {a.tipo === 'whatsapp_handoff' ? (
+                          <RespuestaHandoff alerta={a} onEnviado={(id) => setAlertas(prev => prev.filter(x => x.id !== id))} />
+                        ) : (
+                          a.accion_sugerida && <p className="text-xs text-[#307139] mt-0.5">→ {a.accion_sugerida}</p>
+                        )}
                       </div>
                     </li>
                   )
@@ -157,6 +161,63 @@ export default function AgentePage() {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+// Cajita para responderle al cliente cuando el bot derivó a una persona.
+// El mensaje sale por el número del bot (API de Meta) y cierra la alerta.
+function RespuestaHandoff({ alerta, onEnviado }: { alerta: Alerta; onEnviado: (id: string) => void }) {
+  const [texto, setTexto] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'err'; texto: string } | null>(null)
+  const tel = alerta.mensaje.match(/Tel[eé]fono:\s*([0-9+]+)/i)?.[1] || ''
+
+  const enviar = async () => {
+    const limpio = texto.trim()
+    if (!limpio) return
+    setEnviando(true); setMsg(null)
+    try {
+      const r = await fetch('/api/central/whatsapp-bot/responder', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ alertaId: alerta.id, texto: limpio }),
+      })
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error || 'No se pudo enviar')
+      setMsg({ tipo: 'ok', texto: '¡Enviado al cliente! ✓' })
+      setTimeout(() => onEnviado(alerta.id), 1000)
+    } catch (e) {
+      setMsg({ tipo: 'err', texto: e instanceof Error ? e.message : 'Error al enviar' })
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <div className="mt-2 rounded-lg border border-[#307139]/25 bg-[#307139]/5 p-2.5 space-y-2">
+      <p className="text-[11px] text-gray-500 flex items-center gap-1">
+        <MessageCircle size={12} className="text-[#307139]" />
+        Responde al cliente {tel && <strong className="text-[#1F4D27]">({tel})</strong>}. Le llegará por WhatsApp desde el número del bot.
+      </p>
+      <textarea
+        value={texto}
+        onChange={e => setTexto(e.target.value)}
+        rows={2}
+        maxLength={4096}
+        disabled={enviando}
+        placeholder="Escribe tu respuesta…"
+        className="w-full text-sm rounded-md border border-gray-200 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#307139]/30 resize-y disabled:opacity-60"
+      />
+      <div className="flex items-center gap-2">
+        <button
+          onClick={enviar}
+          disabled={enviando || !texto.trim()}
+          className="inline-flex items-center gap-1.5 bg-[#307139] hover:bg-[#255A2D] text-[#F8EDD9] text-xs font-semibold px-3 py-1.5 rounded-md transition-colors disabled:opacity-50"
+        >
+          <Send size={13} /> {enviando ? 'Enviando…' : 'Enviar respuesta'}
+        </button>
+        {msg && <span className={`text-xs font-medium ${msg.tipo === 'ok' ? 'text-[#307139]' : 'text-red-600'}`}>{msg.texto}</span>}
+      </div>
     </div>
   )
 }
