@@ -12,7 +12,7 @@ type DB = ReturnType<typeof createServerClient>
 
 export const CUPON_PRIMERA_COMPRA_PCT = 10
 export const META_CANJE = 10000          // mínimo de puntos para poder canjear
-export const PUNTOS_RATE = 0.015         // se acumula 1,5% del neto
+export const PUNTOS_RATE = 0.01          // se acumula 1% del neto (bono de recompra)
 export const VALOR_PUNTO = 1             // 1 punto = $1
 
 // Estados que cuentan como "el cliente YA compró" (deja de ser nuevo).
