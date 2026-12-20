@@ -144,6 +144,52 @@ export async function registrarComunicacion(
   } catch { /* bitácora best-effort */ }
 }
 
+/**
+ * Dado el id de una alerta de handoff, devuelve el teléfono del cliente a quien
+ * hay que responder. El teléfono se toma de `clave` ("wa:<tel>"), que se escribe
+ * en el servidor al crear la alerta → NUNCA se confía en un teléfono que venga
+ * del cliente. Devuelve null si la alerta no existe o no es de WhatsApp.
+ */
+export async function telefonoDeAlerta(
+  db: SupabaseClient,
+  alertaId: string
+): Promise<{ telefono: string; resuelta: boolean } | null> {
+  const { data } = await db
+    .from('notificaciones')
+    .select('clave, tipo, estado')
+    .eq('id', alertaId)
+    .maybeSingle()
+  if (!data) return null
+  const row = data as Row
+  if (S(row.tipo) !== 'whatsapp_handoff') return null
+  const clave = S(row.clave)
+  const tel = clave.startsWith('wa:') ? clave.slice(3) : ''
+  if (!tel) return null
+  return { telefono: tel, resuelta: S(row.estado) === 'resuelta' }
+}
+
+/**
+ * Tras enviar la respuesta humana por la API: la deja en la bitácora
+ * (`minorista_comunicaciones`, marcada con 👤 para distinguirla del 🤖 del bot)
+ * y CIERRA la alerta (estado 'resuelta') para que salga de "Alertas abiertas".
+ */
+export async function cerrarHandoff(
+  db: SupabaseClient,
+  args: { alertaId: string; telefono: string; texto: string }
+): Promise<void> {
+  try {
+    await db.from('minorista_comunicaciones').insert({
+      tipo: 'personalizado',
+      canal: 'whatsapp',
+      marca: MARCA_BROTES,
+      destino: normalizarTelefonoCL(args.telefono) || args.telefono,
+      texto: `👤 ${S(args.texto)}`,
+      estado: 'enviado',
+    })
+  } catch { /* bitácora best-effort */ }
+  await db.from('notificaciones').update({ estado: 'resuelta' }).eq('id', args.alertaId)
+}
+
 // ───────────────────────────────────────────────────────────────────────────
 // Configuración EDITABLE del bot (datos de marca) — lectura y saneado.
 //
