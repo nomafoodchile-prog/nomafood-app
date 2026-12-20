@@ -9,17 +9,25 @@ import { useState, useEffect } from 'react'
 import {
   Bot, Save, CheckCircle2, AlertCircle, RefreshCw, Sparkles,
   MessageCircle, Globe, Truck, Clock, ShoppingCart, CreditCard, Tag, Users,
+  UserRound, Store, ChefHat, HelpCircle, Plus, Trash2,
 } from 'lucide-react'
 
+interface FaqItem { p: string; r: string }
+interface UsoProducto { producto: string; info: string }
+interface Mayorista { como: string; url_registro: string; avisar_persona: boolean }
 interface InfoMarca {
   marca: string
+  asistente_nombre: string
   que_es: string
   web: string
   despacho: { costo_clp: number; zona: string; excepciones: string[]; nota: string }
   horarios: string
   como_comprar: string
+  mayorista: Mayorista
   productos_destacados: string[]
   medios_pago: string
+  faq: FaqItem[]
+  usos: UsoProducto[]
   saludo?: string
   cierre_humano?: string
 }
@@ -62,6 +70,21 @@ export default function WhatsAppBotPage() {
   function setDespachoNota(nota: string) {
     setInfo(prev => prev ? { ...prev, despacho: { ...prev.despacho, nota } } : prev)
   }
+  function setMayorista<K extends keyof Mayorista>(campo: K, valor: Mayorista[K]) {
+    setInfo(prev => prev ? { ...prev, mayorista: { ...prev.mayorista, [campo]: valor } } : prev)
+  }
+  // FAQ (preguntas frecuentes)
+  function setFaq(i: number, campo: keyof FaqItem, valor: string) {
+    setInfo(prev => prev ? { ...prev, faq: prev.faq.map((f, idx) => idx === i ? { ...f, [campo]: valor } : f) } : prev)
+  }
+  function addFaq() { setInfo(prev => prev ? { ...prev, faq: [...prev.faq, { p: '', r: '' }] } : prev) }
+  function delFaq(i: number) { setInfo(prev => prev ? { ...prev, faq: prev.faq.filter((_, idx) => idx !== i) } : prev) }
+  // Usos / cocción
+  function setUso(i: number, campo: keyof UsoProducto, valor: string) {
+    setInfo(prev => prev ? { ...prev, usos: prev.usos.map((u, idx) => idx === i ? { ...u, [campo]: valor } : u) } : prev)
+  }
+  function addUso() { setInfo(prev => prev ? { ...prev, usos: [...prev.usos, { producto: '', info: '' }] } : prev) }
+  function delUso(i: number) { setInfo(prev => prev ? { ...prev, usos: prev.usos.filter((_, idx) => idx !== i) } : prev) }
 
   async function guardar() {
     if (!info) return
@@ -150,8 +173,13 @@ export default function WhatsAppBotPage() {
 
       {!cargando && info && (
         <div className="space-y-4">
+          {/* NOMBRE DE LA ASISTENTE */}
+          <Campo icon={<UserRound size={15} />} titulo="Nombre de la asistente" ayuda="Con este nombre se presenta el bot al cliente (ej: Catalina).">
+            <input value={info.asistente_nombre} onChange={e => set('asistente_nombre', e.target.value)} placeholder="Catalina" className={inputCls} />
+          </Campo>
+
           {/* SALUDO */}
-          <Campo icon={<MessageCircle size={15} />} titulo="Saludo inicial" ayuda="Lo primero que ve el cliente al escribir. Déjalo vacío para el saludo automático.">
+          <Campo icon={<MessageCircle size={15} />} titulo="Saludo inicial" ayuda="Lo primero que ve el cliente al escribir. Déjalo vacío para el saludo automático (Catalina se presenta sola).">
             <textarea
               value={info.saludo || ''}
               onChange={e => set('saludo', e.target.value)}
@@ -181,9 +209,21 @@ export default function WhatsAppBotPage() {
             <textarea value={info.horarios} onChange={e => set('horarios', e.target.value)} rows={2} className={textareaCls} />
           </Campo>
 
-          {/* CÓMO COMPRAR */}
-          <Campo icon={<ShoppingCart size={15} />} titulo="Cómo comprar" ayuda="Pasos para comprar en la tienda web.">
+          {/* CÓMO COMPRAR (MINORISTA) */}
+          <Campo icon={<ShoppingCart size={15} />} titulo="Cómo comprar — consumo propio (minorista)" ayuda="Pasos para comprar en la tienda web (cliente para consumo propio).">
             <textarea value={info.como_comprar} onChange={e => set('como_comprar', e.target.value)} rows={3} className={textareaCls} />
+          </Campo>
+
+          {/* CANAL MAYORISTA */}
+          <Campo icon={<Store size={15} />} titulo="Canal mayorista (para negocios)" ayuda="Catalina NO manda al portal a un cliente nuevo (no puede entrar sin cuenta aprobada): lo guía a registrarse.">
+            <label className="block text-xs font-medium text-gray-600 mb-1">Paso a paso que explica Catalina</label>
+            <textarea value={info.mayorista.como} onChange={e => setMayorista('como', e.target.value)} rows={4} className={textareaCls} />
+            <label className="block text-xs font-medium text-gray-600 mt-3 mb-1">Link del formulario «Solicitar cuenta mayorista»</label>
+            <input value={info.mayorista.url_registro} onChange={e => setMayorista('url_registro', e.target.value)} placeholder="https://…  (si lo dejas vacío, Catalina pide los datos y deriva a una persona)" className={inputCls} />
+            <label className="flex items-center gap-2 mt-3 text-sm text-gray-700 cursor-pointer select-none">
+              <input type="checkbox" checked={info.mayorista.avisar_persona} onChange={e => setMayorista('avisar_persona', e.target.checked)} className="w-4 h-4 accent-[#307139]" />
+              Además, avisar a una persona del equipo para dar seguimiento
+            </label>
           </Campo>
 
           {/* MEDIOS DE PAGO */}
@@ -191,8 +231,8 @@ export default function WhatsAppBotPage() {
             <textarea value={info.medios_pago} onChange={e => set('medios_pago', e.target.value)} rows={2} className={textareaCls} />
           </Campo>
 
-          {/* PRODUCTOS DESTACADOS */}
-          <Campo icon={<Tag size={15} />} titulo="Productos destacados" ayuda="Uno por línea. Para precios/stock exactos el bot siempre deriva a la web.">
+          {/* PRODUCTOS MÁS VENDIDOS */}
+          <Campo icon={<Tag size={15} />} titulo="Productos más vendidos" ayuda="Uno por línea. Catalina los usa para recomendar y subir el ticket. Para precios/stock siempre deriva a la web.">
             <textarea
               value={productosTexto}
               onChange={e => setProductosTexto(e.target.value)}
@@ -200,6 +240,40 @@ export default function WhatsAppBotPage() {
               placeholder={'Gyozas veganas\nArroz chaufa\n…'}
               className={textareaCls}
             />
+          </Campo>
+
+          {/* USOS Y COCCIÓN */}
+          <Campo icon={<ChefHat size={15} />} titulo="Usos y cocción de productos" ayuda="Info VERDADERA de cada producto: qué es, cómo se cocina y tiempos. Catalina solo responde esto; si no está, deriva a una persona.">
+            <div className="space-y-3">
+              {info.usos.length === 0 && <p className="text-xs text-gray-400">Aún no hay productos. Agrega el primero 👇</p>}
+              {info.usos.map((u, i) => (
+                <div key={i} className="rounded-xl border border-gray-200 p-3 bg-gray-50/50 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input value={u.producto} onChange={e => setUso(i, 'producto', e.target.value)} placeholder="Producto (ej: Chicken Tutos)" className={inputCls + ' font-medium'} />
+                    <button onClick={() => delUso(i)} className="text-gray-400 hover:text-red-600 shrink-0 p-1" title="Quitar"><Trash2 size={16} /></button>
+                  </div>
+                  <textarea value={u.info} onChange={e => setUso(i, 'info', e.target.value)} rows={2} placeholder="Cómo se cocina, tiempos, ideas para acompañar…" className={textareaCls} />
+                </div>
+              ))}
+              <button onClick={addUso} className="inline-flex items-center gap-1.5 text-sm font-medium text-[#307139] hover:text-[#255A2D]"><Plus size={15} /> Agregar producto</button>
+            </div>
+          </Campo>
+
+          {/* PREGUNTAS FRECUENTES */}
+          <Campo icon={<HelpCircle size={15} />} titulo="Preguntas frecuentes" ayuda="Pregunta → respuesta verdadera. Catalina responde con esto; si la pregunta no está, deriva a una persona.">
+            <div className="space-y-3">
+              {info.faq.length === 0 && <p className="text-xs text-gray-400">Aún no hay preguntas. Agrega la primera 👇</p>}
+              {info.faq.map((f, i) => (
+                <div key={i} className="rounded-xl border border-gray-200 p-3 bg-gray-50/50 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input value={f.p} onChange={e => setFaq(i, 'p', e.target.value)} placeholder="Pregunta (ej: ¿Los productos son congelados?)" className={inputCls + ' font-medium'} />
+                    <button onClick={() => delFaq(i)} className="text-gray-400 hover:text-red-600 shrink-0 p-1" title="Quitar"><Trash2 size={16} /></button>
+                  </div>
+                  <textarea value={f.r} onChange={e => setFaq(i, 'r', e.target.value)} rows={2} placeholder="Respuesta…" className={textareaCls} />
+                </div>
+              ))}
+              <button onClick={addFaq} className="inline-flex items-center gap-1.5 text-sm font-medium text-[#307139] hover:text-[#255A2D]"><Plus size={15} /> Agregar pregunta</button>
+            </div>
           </Campo>
 
           {/* CIERRE HUMANO */}

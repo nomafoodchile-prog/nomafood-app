@@ -204,6 +204,8 @@ const num = (v: unknown, fallback: number): number => {
   const n = Number(v)
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : fallback
 }
+const bool = (v: unknown, fallback: boolean): boolean =>
+  typeof v === 'boolean' ? v : fallback
 const lista = (v: unknown, maxItems = 40, maxLen = 120): string[] => {
   const arr = Array.isArray(v)
     ? v
@@ -215,6 +217,24 @@ const lista = (v: unknown, maxItems = 40, maxLen = 120): string[] => {
     .filter(Boolean)
     .slice(0, maxItems)
 }
+// FAQ: arreglo de {p, r}. Acota cantidad y largo. Descarta items incompletos.
+const faqLista = (v: unknown, maxItems = 40): { p: string; r: string }[] => {
+  if (!Array.isArray(v)) return []
+  return v
+    .map(x => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
+    .map(x => ({ p: S(x.p).slice(0, 300).trim(), r: S(x.r).slice(0, 1200).trim() }))
+    .filter(x => x.p && x.r)
+    .slice(0, maxItems)
+}
+// Usos/cocción: arreglo de {producto, info}.
+const usosLista = (v: unknown, maxItems = 60): { producto: string; info: string }[] => {
+  if (!Array.isArray(v)) return []
+  return v
+    .map(x => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
+    .map(x => ({ producto: S(x.producto).slice(0, 120).trim(), info: S(x.info).slice(0, 1200).trim() }))
+    .filter(x => x.producto && x.info)
+    .slice(0, maxItems)
+}
 
 /**
  * Convierte un objeto cualquiera (JSON guardado o body del panel) en un
@@ -224,10 +244,12 @@ const lista = (v: unknown, maxItems = 40, maxLen = 120): string[] => {
 export function sanitizarInfo(raw: unknown): InfoMarca {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const d = (o.despacho && typeof o.despacho === 'object' ? o.despacho : {}) as Record<string, unknown>
+  const m = (o.mayorista && typeof o.mayorista === 'object' ? o.mayorista : {}) as Record<string, unknown>
   const saludo = str(o.saludo, 600)
   const cierre = str(o.cierre_humano, 600)
   return {
     marca: str(o.marca, 80) || BROTES_INFO.marca,
+    asistente_nombre: str(o.asistente_nombre, 40) || BROTES_INFO.asistente_nombre,
     que_es: str(o.que_es, 400) || BROTES_INFO.que_es,
     web: str(o.web, 200) || BROTES_INFO.web,
     despacho: {
@@ -238,8 +260,15 @@ export function sanitizarInfo(raw: unknown): InfoMarca {
     },
     horarios: str(o.horarios, 600) || BROTES_INFO.horarios,
     como_comprar: str(o.como_comprar, 800) || BROTES_INFO.como_comprar,
+    mayorista: {
+      como: str(m.como, 800) || BROTES_INFO.mayorista.como,
+      url_registro: str(m.url_registro, 300), // '' si no hay link (default vacío)
+      avisar_persona: bool(m.avisar_persona, BROTES_INFO.mayorista.avisar_persona),
+    },
     productos_destacados: 'productos_destacados' in o ? lista(o.productos_destacados) : BROTES_INFO.productos_destacados,
     medios_pago: str(o.medios_pago, 600) || BROTES_INFO.medios_pago,
+    faq: 'faq' in o ? faqLista(o.faq) : BROTES_INFO.faq,
+    usos: 'usos' in o ? usosLista(o.usos) : BROTES_INFO.usos,
     ...(saludo ? { saludo } : {}),
     ...(cierre ? { cierre_humano: cierre } : {}),
   }
