@@ -81,12 +81,12 @@ test('clasificar: saludo corto', () => {
   assert.equal(clasificar('hola'), 'saludo')
 })
 
-test('saludo → Catalina se presenta y da la bienvenida a Brotes', () => {
+test('saludo → la asistente se presenta por su nombre y da la bienvenida a Brotes', () => {
   const r = responderPorReglas('hola buenas tardes')
   assert.equal(r.intencion, 'saludo')
   assert.equal(r.derivarHumano, false)
-  assert.match(r.texto, /Catalina/)
-  assert.match(r.texto, /Brotes/)
+  assert.match(r.texto, /Brotes Bot/) // nombre por defecto de la asistente
+  assert.match(r.texto, /Brotes Asiáticos/)
 })
 
 test('productos/cómo comprar → califica canal (consumo propio o negocio/mayorista)', () => {

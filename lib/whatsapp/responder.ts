@@ -70,7 +70,7 @@ export interface InfoMarca {
 
 export const BROTES_INFO: InfoMarca = {
   marca: 'Brotes Asiáticos',
-  asistente_nombre: 'Catalina',
+  asistente_nombre: 'Brotes Bot',
   que_es: 'Comida vegana asiática (lista para calentar y disfrutar).',
   web: 'https://brotesasiaticos.cl',
   // Despacho minorista (tienda web). Fuente: operación actual.
@@ -80,8 +80,8 @@ export const BROTES_INFO: InfoMarca = {
     excepciones: ['La Pintana'], // comunas sin despacho hoy
     nota: 'El costo de despacho es $3.500 en la RM. La Pintana por ahora no tiene despacho.',
   },
-  // Horario de atención / despachos. ✏️ CONFIRMAR con Naty y reemplazar.
-  horarios: 'Atención de lunes a viernes (horario por confirmar). Los despachos se coordinan por día hábil.',
+  // Horario de atención / despachos. Fuente: Naty.
+  horarios: 'Atención personalizada de 9:00 a 15:00 hrs. Los despachos son de lunes a viernes, programados según la ruta asignada.',
   // Cómo comprar MINORISTA (consumo propio).
   como_comprar:
     'Puedes comprar en línea en brotesasiaticos.cl: elige tus productos, agrégalos al carrito, ' +
@@ -95,17 +95,24 @@ export const BROTES_INFO: InfoMarca = {
       '2) revisamos tu solicitud, ' +
       '3) te enviamos tu acceso al portal mayorista, y ' +
       '4) ingresas con tu usuario y haces tus pedidos ahí, con precios mayoristas.',
-    url_registro: '', // ✏️ CONFIRMAR con Naty el link del formulario "Solicitar cuenta mayorista".
+    url_registro: 'https://brotesasiaticos.cl/solicitud-mayorista/',
     avisar_persona: true, // además deja aviso a una persona para dar seguimiento.
   },
   // Productos destacados / MÁS VENDIDOS: Catalina los usa para recomendar y
   // subir el ticket. Para precios/stock EXACTOS siempre deriva al catálogo/web.
-  productos_destacados: [] as string[],
+  productos_destacados: ['Chicken\'t tutos ahumados', 'Soya texturizada', 'Pechuguitas KFC', 'Bifecitos'],
   // Pago: el bot NUNCA cobra ni confirma pagos; esto solo informa medios.
   medios_pago: 'En la web el pago es con Mercado Pago. Para transferencia u otros casos, te deriva con una persona del equipo.',
-  // Base de conocimiento editable (verdadera). Vacías por ahora: se llenan con
-  // los datos reales que entregue Naty (panel Gerencia › Bot WhatsApp).
-  faq: [] as FaqItem[],
+  // Base de conocimiento editable (verdadera). Datos entregados por Naty.
+  faq: [
+    { p: '¿Todos sus productos son congelados?', r: 'Nuestras proteínas, como los Chicken\'t tutos, sí vienen congeladas. También tenemos productos secos, como la soya texturizada e insumos.' },
+    { p: '¿Si pido por la web me despachan de inmediato?', r: 'Todos nuestros despachos son programados según la demanda. Te avisaremos cuando tu pedido esté en ruta. 🚚' },
+    { p: '¿Venden tofu?', r: 'Por ahora no, pero tenemos otras ricas proteínas para que elijas. 😊' },
+    { p: '¿Dan créditos?', r: 'Por el momento no.' },
+    { p: '¿Puedo hablar con una persona?', r: '¡Claro que sí! ¿Qué te gustaría consultar específicamente? Así te derivo con la persona indicada del equipo.' },
+  ] as FaqItem[],
+  // Usos/cocción: pendiente de cargar (Naty los enviará). Mientras, el bot
+  // deriva a una persona ante dudas de cocción en vez de inventar.
   usos: [] as UsoProducto[],
 }
 
