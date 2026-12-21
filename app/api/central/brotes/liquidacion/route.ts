@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCentralUser } from '@/lib/central/guard'
 import { createServerClient } from '@/lib/supabase/server'
 import { tablaFaltante, MSG_PENDIENTE_MIGRACION } from '@/lib/brotes/errores'
-import { leerAcuerdoVigente, reunirVentasBrotes, sumarInversion } from '@/lib/brotes/datos'
-import { resolverDeducciones } from '@/lib/brotes/deducciones'
-import { calcularReparto } from '@/lib/brotes/reparto'
+import { calcularLiquidacionPeriodo } from '@/lib/brotes/liquidacion-core'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -31,19 +29,9 @@ export async function POST(req: NextRequest) {
 
   const db = createServerClient()
 
-  // Recalcular desde cero (no confiar en lo que mande el navegador)
-  const acuerdo = await leerAcuerdoVigente(db)
-  const agg = await reunirVentasBrotes(db, { desde, hasta, acuerdo })
-  const inv = await sumarInversion(db, { desde, hasta })
-  const ded = await resolverDeducciones(db, { desde, hasta, ventasElegibles: agg.ventasElegiblesMonto })
-  const r = calcularReparto({
-    ventasElegibles: agg.ventasElegiblesMonto,
-    costosOperativos: ded.totalConocido,
-    inversionCompartida: inv.total,
-    pctSocio: acuerdo.pctSocio,
-    modalidad: acuerdo.modalidad,
-    fraccionAporteSocio: acuerdo.fraccionAporteSocio,
-  })
+  // Recalcular desde cero con el MISMO núcleo que ve el socio (no confiar en lo
+  // que mande el navegador). Así el candado opera sobre las cifras exactas.
+  const { acuerdo, agg, inv, ded, reparto: r } = await calcularLiquidacionPeriodo(db, { desde, hasta })
 
   // CANDADO: no se aprueba una liquidación provisional
   if (accion === 'aprobar' && ded.provisional) {

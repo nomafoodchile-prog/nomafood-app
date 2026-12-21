@@ -1,7 +1,6 @@
 import type { createServerClient } from '@/lib/supabase/server'
-import { leerAcuerdoVigente, reunirVentasBrotes, sumarInversion } from './datos'
-import { calcularReparto } from './reparto'
-import { resolverDeducciones, type LineaDeduccion } from './deducciones'
+import { calcularLiquidacionPeriodo } from './liquidacion-core'
+import { type LineaDeduccion } from './deducciones'
 
 // ════════════════════════════════════════════════════════════════════════
 //  Brotes CRM — Panel INTERNO de gerencia (Área Brotes/Socio DENTRO de la
@@ -103,18 +102,9 @@ function rebanadas(mapa: Map<string, number>, total: number): Rebanada[] {
 export async function reunirPanelCentral(
   db: DB, opts: { desde?: string | null; hasta?: string | null },
 ): Promise<PanelCentral> {
-  const acuerdo = await leerAcuerdoVigente(db)
-  const agg = await reunirVentasBrotes(db, { desde: opts.desde, hasta: opts.hasta, acuerdo })
-  const inv = await sumarInversion(db, { desde: opts.desde, hasta: opts.hasta })
-  const ded = await resolverDeducciones(db, { desde: opts.desde, hasta: opts.hasta, ventasElegibles: agg.ventasElegiblesMonto })
-  const reparto = calcularReparto({
-    ventasElegibles: agg.ventasElegiblesMonto,
-    costosOperativos: ded.totalConocido,
-    inversionCompartida: inv.total,
-    pctSocio: acuerdo.pctSocio,
-    modalidad: acuerdo.modalidad,
-    fraccionAporteSocio: acuerdo.fraccionAporteSocio,
-  })
+  // Núcleo ÚNICO compartido con el portal del socio y el candado de aprobación:
+  // mismas entradas, mismas salidas → cifras idénticas por diseño.
+  const { acuerdo, agg, inv, ded, reparto } = await calcularLiquidacionPeriodo(db, { desde: opts.desde, hasta: opts.hasta })
 
   // ── Atribución por persona y por canal (sobre las ventas del período) ──────
   const totalPeriodo = agg.ventasVerificadasMonto

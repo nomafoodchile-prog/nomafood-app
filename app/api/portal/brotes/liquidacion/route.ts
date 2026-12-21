@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSocioBrotes } from '@/lib/brotes/guard'
-import { leerAcuerdoVigente, reunirVentasBrotes, sumarInversion } from '@/lib/brotes/datos'
-import { resolverDeducciones } from '@/lib/brotes/deducciones'
-import { calcularReparto } from '@/lib/brotes/reparto'
+import { calcularLiquidacionPeriodo } from '@/lib/brotes/liquidacion-core'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,22 +20,9 @@ export async function GET(req: NextRequest) {
   const desde = req.nextUrl.searchParams.get('desde')
   const hasta = req.nextUrl.searchParams.get('hasta')
 
-  const acuerdo = await leerAcuerdoVigente(db)
-  const agg = await reunirVentasBrotes(db, { desde, hasta, acuerdo })
-  const inv = await sumarInversion(db, { desde, hasta })
-  const ded = await resolverDeducciones(db, { desde, hasta, ventasElegibles: agg.ventasElegiblesMonto })
-
-  // Costos operativos = SOLO lo conocido (estimado/confirmado). Lo desconocido no suma.
-  const reparto = calcularReparto({
-    ventasElegibles: agg.ventasElegiblesMonto,
-    costosOperativos: ded.totalConocido,
-    inversionCompartida: inv.total,
-    pctSocio: acuerdo.pctSocio,
-    modalidad: acuerdo.modalidad,
-    fraccionAporteSocio: acuerdo.fraccionAporteSocio,
-  })
-
-  const estado = ded.provisional ? 'provisional' : 'completa'
+  // Núcleo ÚNICO compartido con el panel de la Central y el candado de
+  // aprobación: garantiza que el socio y la dueña vean EXACTAMENTE lo mismo.
+  const { acuerdo, agg, inv, ded, reparto, estado } = await calcularLiquidacionPeriodo(db, { desde, hasta })
 
   return NextResponse.json({
     ok: true,
