@@ -7,15 +7,17 @@ import { supabase } from '@/lib/supabase/client'
 import { PALETA, PM_CSS, pmVars, detectarMarca, type MarcaKey } from '@/lib/portal/brand'
 
 interface May { id: string; nombre: string; empresa: string | null; token: string; descuento_pct: number | null; marca?: string | null }
-interface Pedido { id: string; numero_pedido: string; estado: string; estado_entrega: string; total: number; created_at: string; fecha_entrega_req: string | null }
+interface PedidoItem { producto_nombre?: string; cantidad?: number; unidad?: string }
+interface Pedido { id: string; numero_pedido: string; estado: string; estado_entrega?: string; total: number; created_at: string; fecha_entrega_req: string | null; items?: PedidoItem[] }
 
 function clp(n: number) { return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n || 0) }
 function fecha(iso: string | null) { return iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' }) : '—' }
 
 // Estado visible para el cliente + color (tokens de marca).
 function estadoCliente(p: Pedido): { t: string; bg: string; fg: string } {
-  if (p.estado_entrega === 'entregado' || p.estado === 'entregado') return { t: 'Entregado', bg: 'rgba(47,113,57,.14)', fg: 'var(--pm-verde)' }
-  if (['cargado', 'en_ruta', 'llego_cliente'].includes(p.estado_entrega)) return { t: 'En camino', bg: 'rgba(201,162,78,.18)', fg: '#8a6a16' }
+  const ee = p.estado_entrega || ''
+  if (ee === 'entregado' || p.estado === 'entregado') return { t: 'Entregado', bg: 'rgba(47,113,57,.14)', fg: 'var(--pm-verde)' }
+  if (['cargado', 'en_ruta', 'llego_cliente'].includes(ee)) return { t: 'En camino', bg: 'rgba(201,162,78,.18)', fg: '#8a6a16' }
   const m: Record<string, string> = { pendiente_pago: 'Pendiente de pago', confirmado: 'Confirmado', pagado: 'Pagado', en_preparacion: 'En preparación', listo_para_despacho: 'Listo para despacho', asignado: 'En despacho', borrador: 'Borrador', cancelado: 'Cancelado' }
   return { t: m[p.estado] || p.estado, bg: 'var(--pm-beige)', fg: 'var(--pm-pino)' }
 }
@@ -30,6 +32,8 @@ export default function CuentaMayorista() {
   const [subiendo, setSubiendo] = useState<string | null>(null)
   const [enviados, setEnviados] = useState<Set<string>>(new Set())
   const [errComp, setErrComp] = useState<Record<string, string>>({})
+  const [abierto, setAbierto] = useState<Set<string>>(new Set())
+  function toggleDetalle(id: string) { setAbierto(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n }) }
 
   async function subirComprobante(pedidoId: string, file: File | undefined) {
     if (!file) return
@@ -55,10 +59,13 @@ export default function CuentaMayorista() {
     if (!m) { setNoCuenta(true); setLoading(false); return }
     setMay(m as May)
     if ((m as May).marca === 'NOMMA FOOD') setMarca('nomma')
-    const { data: p } = await supabase.from('mayorista_pedidos')
-      .select('id, numero_pedido, estado, estado_entrega, total, created_at, fecha_entrega_req')
-      .eq('mayorista_id', (m as May).id).order('created_at', { ascending: false }).limit(20)
-    setPedidos((p as Pedido[]) || [])
+    // Pedidos vía el endpoint del portal (service-role): el SELECT directo a
+    // mayorista_pedidos desde el cliente queda bloqueado por RLS y salía vacío.
+    try {
+      const r = await fetch(`/api/portal/mayoristas/${(m as May).token}`)
+      const d = await r.json().catch(() => ({}))
+      setPedidos((d?.pedidos as Pedido[]) || [])
+    } catch { setPedidos([]) }
     setLoading(false)
   }, [router])
 
@@ -180,16 +187,33 @@ export default function CuentaMayorista() {
             <div className="pm-panel" style={{ padding: 0, overflow: 'hidden' }}>
               {pedidos.map((p, i) => {
                 const e = estadoCliente(p)
+                const items = p.items || []
+                const open = abierto.has(p.id)
                 return (
-                  <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderTop: i === 0 ? 'none' : '1px solid var(--pm-beige)' }}>
-                    <div>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--pm-pino)', margin: 0 }}>{p.numero_pedido}</p>
-                      <p style={{ fontSize: 12, color: 'var(--pm-gris)', margin: 0 }}>{fecha(p.created_at)}</p>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--pm-tinta)', margin: 0 }}>{clp(p.total)}</p>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: e.bg, color: e.fg }}>{e.t}</span>
-                    </div>
+                  <div key={p.id} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--pm-beige)' }}>
+                    <button type="button" onClick={() => { if (items.length) toggleDetalle(p.id) }} style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', cursor: items.length ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 16px' }}>
+                      <div>
+                        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--pm-pino)', margin: 0 }}>{p.numero_pedido}</p>
+                        <p style={{ fontSize: 12, color: 'var(--pm-gris)', margin: 0, display: 'flex', alignItems: 'center', gap: 5 }}>
+                          {fecha(p.created_at)}
+                          {items.length > 0 && <span style={{ color: 'var(--pm-verde)', fontWeight: 700 }}>· {items.length} {items.length === 1 ? 'producto' : 'productos'} {open ? '▲' : '▼'}</span>}
+                        </p>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--pm-tinta)', margin: 0 }}>{clp(p.total)}</p>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: e.bg, color: e.fg }}>{e.t}</span>
+                      </div>
+                    </button>
+                    {open && items.length > 0 && (
+                      <div style={{ padding: '0 16px 14px', display: 'grid', gap: 4 }}>
+                        {items.map((it, k) => (
+                          <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5, color: 'var(--pm-tinta)' }}>
+                            <span>{it.producto_nombre || 'Producto'}</span>
+                            <span style={{ color: 'var(--pm-gris)', whiteSpace: 'nowrap' }}>{it.cantidad ?? ''}{it.unidad ? ' ' + it.unidad : ''}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )
               })}
