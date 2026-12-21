@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 // ════════════════════════════════════════════════════════════════════════
 //  Área Brotes / Socio — vista INTERNA de gerencia dentro de la Central.
@@ -12,7 +12,8 @@ import { useEffect, useMemo, useState } from 'react'
 type Rebanada = { etiqueta: string; monto: number; pct: number }
 type FilaVendedor = { nombre: string; monto: number; nuevos: number }
 type FilaCliente = { cliente: string; persona: string; canal: string; segmento: 'nuevo' | 'historico' | 'recurrente'; monto: number; elegibleSocio: boolean }
-type LineaDed = { codigo: string; nombre: string; obligatoria: boolean; estado: 'pendiente' | 'no_aplicable' | 'estimado' | 'confirmado'; montoCLP: number; bloquea: boolean }
+type EstadoDed = 'pendiente' | 'no_aplicable' | 'estimado' | 'confirmado'
+type LineaDed = { codigo: string; nombre: string; obligatoria: boolean; estado: EstadoDed; montoCLP: number; bloquea: boolean }
 
 type Panel = {
   ok: boolean
@@ -35,6 +36,7 @@ type Panel = {
 
 const CLP = (n: number) => '$' + Math.round(n || 0).toLocaleString('es-CL')
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const PCT_CODES = ['comision_mp', 'comision_pasarela']  // valor = fracción sobre ventas
 
 const COLOR_PERSONA: Record<string, string> = {
   Alfonso: '#307139', Vicente: '#C9A24E', Naty: '#B4654A', Orgánico: '#8C9A86',
@@ -54,7 +56,7 @@ function Badge({ children, bg, color }: { children: React.ReactNode; bg: string;
   return <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full" style={{ background: bg, color }}>{children}</span>
 }
 
-function badgeDeduccion(estado: LineaDed['estado']) {
+function badgeDeduccion(estado: EstadoDed) {
   switch (estado) {
     case 'confirmado': return <Badge bg="#DCEADF" color="#1F4D27">Confirmado</Badge>
     case 'estimado': return <Badge bg="#FDF6E6" color="#8A6D1F">Estimado</Badge>
@@ -63,6 +65,8 @@ function badgeDeduccion(estado: LineaDed['estado']) {
   }
 }
 
+type Aviso = { tipo: 'ok' | 'error' | 'info'; texto: string } | null
+
 export default function AreaBrotesSocioPage() {
   const hoy = new Date()
   const [anio, setAnio] = useState(hoy.getFullYear())
@@ -70,22 +74,24 @@ export default function AreaBrotesSocioPage() {
   const [panel, setPanel] = useState<Panel | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<Aviso>(null)
+  const [busy, setBusy] = useState(false)
+  const [editDed, setEditDed] = useState<string | null>(null)
+  const [draft, setDraft] = useState<{ estado: EstadoDed; valor: string }>({ estado: 'confirmado', valor: '' })
 
   const { desde, hasta } = useMemo(() => rangoMes(anio, mes0), [anio, mes0])
 
-  useEffect(() => {
-    let vivo = true
+  const cargar = useCallback(async () => {
     setCargando(true); setError(null)
-    fetch(`/api/central/brotes/panel?desde=${desde}&hasta=${hasta}`)
-      .then(async r => {
-        if (!r.ok) throw new Error(r.status === 403 ? 'Sin permiso para esta sección.' : 'No se pudo cargar el panel.')
-        return r.json()
-      })
-      .then(d => { if (vivo) setPanel(d) })
-      .catch(e => { if (vivo) setError(e.message) })
-      .finally(() => { if (vivo) setCargando(false) })
-    return () => { vivo = false }
+    try {
+      const r = await fetch(`/api/central/brotes/panel?desde=${desde}&hasta=${hasta}`)
+      if (!r.ok) throw new Error(r.status === 403 ? 'Sin permiso para esta sección.' : 'No se pudo cargar el panel.')
+      setPanel(await r.json())
+    } catch (e) { setError((e as Error).message) }
+    finally { setCargando(false) }
   }, [desde, hasta])
+
+  useEffect(() => { cargar() }, [cargar])
 
   // Opciones de mes: últimos 12
   const opcionesMes = useMemo(() => {
@@ -110,13 +116,66 @@ export default function AreaBrotesSocioPage() {
     return partes.length ? `conic-gradient(${partes.join(',')})` : 'conic-gradient(#e6ddc8 0 100%)'
   }, [panel])
 
+  // ── Manejo de respuestas de escritura (incluye el caso "tablas por aplicar") ─
+  async function manejar(r: Response, okTexto: string, onOk?: () => void) {
+    let d: Record<string, unknown> = {}
+    try { d = await r.json() } catch { /* sin cuerpo */ }
+    if (!r.ok) { setAviso({ tipo: 'error', texto: String(d.error || 'No se pudo completar la acción.') }); return }
+    if (d.pendienteMigracion) { setAviso({ tipo: 'info', texto: String(d.mensaje || 'Acción pendiente de habilitar.') }); return }
+    setAviso({ tipo: 'ok', texto: String(d.mensaje || okTexto) })
+    onOk?.()
+    await cargar()
+  }
+
+  async function guardarDeduccion(codigo: string) {
+    setBusy(true); setAviso(null)
+    try {
+      const payload: Record<string, unknown> = { tipo: codigo, estado: draft.estado, desde, hasta }
+      if (draft.estado === 'estimado' || draft.estado === 'confirmado') {
+        const v = Number(draft.valor)
+        if (!isFinite(v) || v < 0) { setAviso({ tipo: 'error', texto: 'Ingresa un valor válido (≥ 0).' }); setBusy(false); return }
+        payload.valor = v
+      }
+      const r = await fetch('/api/central/brotes/deduccion', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+      await manejar(r, 'Deducción actualizada.', () => setEditDed(null))
+    } catch { setAviso({ tipo: 'error', texto: 'Error de red.' }) }
+    finally { setBusy(false) }
+  }
+
+  async function accionLiquidacion(accion: 'aprobar' | 'rechazar') {
+    const txt = accion === 'aprobar'
+      ? '¿Aprobar la liquidación del período? Esto la marca como aprobada (no paga todavía).'
+      : '¿Rechazar la liquidación del período?'
+    if (!window.confirm(txt)) return
+    setBusy(true); setAviso(null)
+    try {
+      const r = await fetch('/api/central/brotes/liquidacion', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion, desde, hasta }) })
+      await manejar(r, accion === 'aprobar' ? 'Liquidación aprobada.' : 'Liquidación rechazada.')
+    } catch { setAviso({ tipo: 'error', texto: 'Error de red.' }) }
+    finally { setBusy(false) }
+  }
+
+  async function aprobarPresupuesto() {
+    if (!window.confirm('¿Aprobar los gastos de pauta pendientes del período? Solo los aprobados entran al reparto 70/30.')) return
+    setBusy(true); setAviso(null)
+    try {
+      const r = await fetch('/api/central/brotes/presupuesto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ desde, hasta }) })
+      await manejar(r, 'Presupuesto actualizado.')
+    } catch { setAviso({ tipo: 'error', texto: 'Error de red.' }) }
+    finally { setBusy(false) }
+  }
+
+  const avisoBg = aviso?.tipo === 'ok' ? { bg: '#DCEADF', bd: '#A9CDB3', fg: '#1F4D27' }
+    : aviso?.tipo === 'error' ? { bg: '#FBEFEA', bd: '#E3B7A9', fg: '#9A4A32' }
+    : { bg: '#FDF1DD', bd: '#EFD9A8', fg: '#8A6D1F' }
+
   return (
     <div className="max-w-[1180px] mx-auto">
       {/* Encabezado */}
       <div className="flex flex-wrap gap-3 items-end justify-between mb-5">
         <div>
           <div className="text-[13px] font-semibold text-[#8A7F6F] mb-1">Central ▸ Brotes ▸ Socio digital</div>
-          <h1 className="text-[30px] font-extrabold text-[#1F4D27] leading-tight" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>Área Brotes / Socio</h1>
+          <h1 className="text-[30px] font-extrabold text-[#1F4D27] leading-tight">Área Brotes / Socio</h1>
           <div className="text-[14px] text-[#6B625A] mt-1">Atribución de clientes, inversión y reparto 70 / 30 con el socio digital</div>
         </div>
         <div className="flex gap-2.5 items-center">
@@ -131,6 +190,13 @@ export default function AreaBrotesSocioPage() {
         </div>
       </div>
 
+      {aviso && (
+        <div className="flex items-start justify-between gap-3 p-3.5 rounded-xl mb-4 text-[14px]" style={{ background: avisoBg.bg, border: `1px solid ${avisoBg.bd}`, color: avisoBg.fg }}>
+          <span>{aviso.texto}</span>
+          <button onClick={() => setAviso(null)} className="font-bold opacity-60 hover:opacity-100" aria-label="Cerrar aviso">✕</button>
+        </div>
+      )}
+
       {error && <div className="p-5 text-[#9A4A32] bg-[#FBEFEA] border border-[#E3B7A9] rounded-2xl mb-4">{error}</div>}
       {cargando && !panel && <div className="text-[#6B625A] py-10 text-center">Cargando panel…</div>}
 
@@ -140,23 +206,23 @@ export default function AreaBrotesSocioPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
             <KPI titulo="Ventas Brotes del mes" valor={CLP(panel.kpis.ventasVerificadas.monto)} sub={`${panel.kpis.ventasVerificadas.cantidad} ventas verificadas`} />
             <KPI titulo="Clientes nuevos" valor={String(panel.kpis.clientesNuevos)} sub="cuentan para el 30% del socio" />
-            <KPI titulo="Inversión en pauta" valor={CLP(panel.kpis.inversion)} sub={`70% empresa · 30% socio`} />
+            <KPI titulo="Inversión en pauta" valor={CLP(panel.kpis.inversion)} sub="70% empresa · 30% socio" />
             <div className="rounded-2xl p-[18px] border" style={{ background: '#FDF6E6', borderColor: '#E4CF9A' }}>
               <div className="text-[13px] font-semibold text-[#8A6D1F]">Liquidación al socio</div>
-              <div className="text-[27px] font-extrabold text-[#8A6D1F] mt-1.5" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>{CLP(panel.kpis.liquidacion.transferencia)}</div>
+              <div className="text-[27px] font-extrabold text-[#8A6D1F] mt-1.5">{CLP(panel.kpis.liquidacion.transferencia)}</div>
               <div className="mt-1.5">{panel.kpis.liquidacion.provisional ? <Badge bg="#F3E3BD" color="#8A6D1F">Provisional</Badge> : <Badge bg="#DCEADF" color="#1F4D27">Lista</Badge>}</div>
             </div>
           </div>
 
           {/* Torta + Canales */}
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-4 mb-5">
-            <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-5">
+            <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-5">
               <h3 className="text-[16px] font-bold text-[#1F4D27]">¿De dónde vinieron los clientes?</h3>
               <div className="text-[13px] text-[#6B625A] mt-0.5 mb-4">Origen atribuido {panel.atribucion.habilitada ? 'automáticamente' : '· atribución automática por habilitar'}</div>
               <div className="flex items-center gap-6 flex-wrap">
                 <div className="w-[150px] h-[150px] rounded-full flex-none flex items-center justify-center" style={{ background: donut }}>
                   <div className="w-[88px] h-[88px] rounded-full bg-[#FFFDF7] flex flex-col items-center justify-center">
-                    <div className="font-extrabold text-[20px] text-[#1F4D27]" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>{panel.kpis.ventasVerificadas.monto > 0 ? '100%' : '—'}</div>
+                    <div className="font-extrabold text-[20px] text-[#1F4D27]">{panel.kpis.ventasVerificadas.monto > 0 ? '100%' : '—'}</div>
                     <div className="text-[10px] text-[#8A7F6F]">del período</div>
                   </div>
                 </div>
@@ -173,7 +239,7 @@ export default function AreaBrotesSocioPage() {
               </div>
             </div>
 
-            <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-5">
+            <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-5">
               <h3 className="text-[16px] font-bold text-[#1F4D27]">Canales que trajeron la venta</h3>
               <div className="text-[13px] text-[#6B625A] mt-0.5 mb-4">Por plataforma · enlaces UTM + GA4</div>
               <div className="flex flex-col gap-3">
@@ -197,18 +263,18 @@ export default function AreaBrotesSocioPage() {
           {/* Ranking de vendedores */}
           <h3 className="text-[16px] font-bold text-[#1F4D27] mb-3">Ranking de vendedores</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            {panel.vendedores.length === 0 && <div className="text-[13px] text-[#8A7F6F] bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-[18px]">Aún no hay ventas atribuidas a un vendedor (se activa con el motor de origen).</div>}
+            {panel.vendedores.length === 0 && <div className="text-[13px] text-[#8A7F6F] bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-[18px]">Aún no hay ventas atribuidas a un vendedor (se activa con el motor de origen).</div>}
             {panel.vendedores.slice(0, 3).map((v, i) => (
-              <div key={v.nombre} className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-[18px] flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-full text-white font-extrabold flex items-center justify-center flex-none" style={{ background: colorDe(v.nombre, i), fontFamily: 'var(--font-archivo, inherit)' }}>{i + 1}</div>
+              <div key={v.nombre} className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-[18px] flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-full text-white font-extrabold flex items-center justify-center flex-none" style={{ background: colorDe(v.nombre, i) }}>{i + 1}</div>
                 <div className="flex-1 min-w-0"><div className="font-bold text-[15px] truncate">{v.nombre}</div><div className="text-[12px] text-[#6B625A]">atribución de origen</div></div>
-                <div className="text-right"><div className="font-extrabold text-[#1F4D27]" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>{CLP(v.monto)}</div><div className="text-[12px] text-[#307139] font-semibold">{v.nuevos} nuevos</div></div>
+                <div className="text-right"><div className="font-extrabold text-[#1F4D27]">{CLP(v.monto)}</div><div className="text-[12px] text-[#307139] font-semibold">{v.nuevos} nuevos</div></div>
               </div>
             ))}
           </div>
 
           {/* Tabla de clientes */}
-          <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-0 overflow-hidden mb-6">
+          <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-0 overflow-hidden mb-6">
             <div className="p-[18px] pb-2.5"><h3 className="text-[16px] font-bold text-[#1F4D27]">Clientes del mes</h3><div className="text-[13px] text-[#6B625A] mt-0.5">Vista interna · nombres completos (el socio ve su versión protegida)</div></div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
@@ -234,12 +300,12 @@ export default function AreaBrotesSocioPage() {
 
           {/* Acciones de gerencia */}
           <div className="flex items-center gap-2.5 mb-3 flex-wrap">
-            <h2 className="text-[19px] font-extrabold text-[#1F4D27]" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>Acciones de gerencia</h2>
+            <h2 className="text-[19px] font-extrabold text-[#1F4D27]">Acciones de gerencia</h2>
             <Badge bg="#1F4D27" color="#EADFCA">Solo tú · el socio no las ve</Badge>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-4">
             {/* Liquidación */}
-            <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-5">
+            <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-5">
               <div className="flex justify-between items-start gap-3">
                 <div><h3 className="text-[16px] font-bold text-[#1F4D27]">Liquidación del período</h3><div className="text-[13px] text-[#6B625A] mt-0.5">Reparto del {Math.round(panel.acuerdo.pctSocio * 100)}% al socio</div></div>
                 {panel.kpis.liquidacion.provisional ? <Badge bg="#F3E3BD" color="#8A6D1F">Provisional</Badge> : <Badge bg="#DCEADF" color="#1F4D27">Lista</Badge>}
@@ -255,32 +321,75 @@ export default function AreaBrotesSocioPage() {
                 </div>
               )}
               <div className="mt-4 flex gap-2.5 flex-wrap">
-                <button disabled className="text-[14px] font-semibold rounded-xl px-[18px] py-2.5 cursor-not-allowed" style={{ background: '#CFC4AD', color: '#7A7060' }} title="Acción de escritura — se habilita en el próximo paso">Aprobar liquidación</button>
-                <button disabled className="text-[14px] font-semibold rounded-xl px-[18px] py-2.5 border cursor-not-allowed" style={{ background: '#FFFDF7', color: '#A89B86', borderColor: '#E0D4B8' }} title="Acción de escritura — se habilita en el próximo paso">Rechazar</button>
+                <button
+                  onClick={() => accionLiquidacion('aprobar')}
+                  disabled={busy || panel.kpis.liquidacion.provisional}
+                  className="text-[14px] font-semibold rounded-xl px-[18px] py-2.5 disabled:cursor-not-allowed"
+                  style={panel.kpis.liquidacion.provisional ? { background: '#CFC4AD', color: '#7A7060' } : { background: '#307139', color: '#fff' }}
+                  title={panel.kpis.liquidacion.provisional ? 'Confirma las deducciones obligatorias para habilitar' : 'Marcar la liquidación como aprobada'}
+                >Aprobar liquidación</button>
+                <button
+                  onClick={() => accionLiquidacion('rechazar')}
+                  disabled={busy}
+                  className="text-[14px] font-semibold rounded-xl px-[18px] py-2.5 border disabled:opacity-50"
+                  style={{ background: '#fff', color: '#B4654A', borderColor: '#E3B7A9' }}
+                >Rechazar</button>
               </div>
             </div>
 
             {/* Deducciones + Inversión */}
             <div className="flex flex-col gap-4">
-              <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-5">
+              <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-5">
                 <h3 className="text-[16px] font-bold text-[#1F4D27]">Deducciones</h3>
                 <div className="text-[13px] text-[#6B625A] mt-0.5 mb-3.5">Lo desconocido nunca se asume en $0</div>
                 <div className="flex flex-col gap-2.5 text-[14px]">
-                  {panel.deducciones.lineas.filter(l => l.obligatoria || l.estado !== 'pendiente').slice(0, 5).map(l => (
-                    <div key={l.codigo} className="flex justify-between items-center gap-2">
-                      <span className="flex-1 min-w-0">{l.nombre}{l.obligatoria && <span className="text-[#B4654A] ml-1" title="Obligatoria">*</span>}</span>
-                      <span className="flex items-center gap-2">{l.montoCLP > 0 && <span className="text-[#6B625A] text-[13px]">{CLP(l.montoCLP)}</span>}{badgeDeduccion(l.estado)}</span>
+                  {panel.deducciones.lineas.filter(l => l.obligatoria || l.estado !== 'pendiente').map(l => (
+                    <div key={l.codigo}>
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="flex-1 min-w-0">{l.nombre}{l.obligatoria && <span className="text-[#B4654A] ml-1" title="Obligatoria">*</span>}</span>
+                        <span className="flex items-center gap-2">
+                          {l.montoCLP > 0 && <span className="text-[#6B625A] text-[13px]">{CLP(l.montoCLP)}</span>}
+                          {badgeDeduccion(l.estado)}
+                          <button
+                            onClick={() => { setEditDed(editDed === l.codigo ? null : l.codigo); setDraft({ estado: l.estado === 'pendiente' ? 'confirmado' : l.estado, valor: '' }) }}
+                            className="text-[12px] font-semibold text-[#307139] hover:underline"
+                          >{editDed === l.codigo ? 'Cerrar' : 'Editar'}</button>
+                        </span>
+                      </div>
+                      {editDed === l.codigo && (
+                        <div className="mt-2 mb-1 p-3 bg-[#F8F2E3] border border-[#E6DAC0] rounded-xl flex flex-col gap-2">
+                          <div className="flex gap-2 flex-wrap items-center">
+                            <select value={draft.estado} onChange={e => setDraft(d => ({ ...d, estado: e.target.value as EstadoDed }))} className="text-[13px] border border-[#D9CBA9] rounded-lg px-2 py-1.5 bg-white">
+                              <option value="confirmado">Confirmado</option>
+                              <option value="estimado">Estimado</option>
+                              <option value="no_aplicable">No aplica</option>
+                              <option value="pendiente">Pendiente</option>
+                            </select>
+                            {(draft.estado === 'estimado' || draft.estado === 'confirmado') && (
+                              <input
+                                type="number" min="0" step="any" value={draft.valor}
+                                onChange={e => setDraft(d => ({ ...d, valor: e.target.value }))}
+                                placeholder={PCT_CODES.includes(l.codigo) ? 'Fracción (0.0349 = 3,49%)' : 'Monto en $'}
+                                className="text-[13px] border border-[#D9CBA9] rounded-lg px-2 py-1.5 bg-white w-[180px]"
+                              />
+                            )}
+                            <button onClick={() => guardarDeduccion(l.codigo)} disabled={busy} className="text-[13px] font-semibold rounded-lg px-3 py-1.5 bg-[#307139] text-white disabled:opacity-50">Guardar</button>
+                          </div>
+                          <div className="text-[11px] text-[#8A7F6F]">
+                            {PCT_CODES.includes(l.codigo) ? 'Este cargo se calcula como fracción sobre las ventas elegibles.' : 'Monto total del período en pesos.'} El valor desconocido queda “pendiente”, nunca en $0.
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
-                <div className="mt-3 text-[12px] text-[#8A7F6F]">Confirmar deducciones: acción de escritura (próximo paso).</div>
               </div>
-              <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-5">
+              <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-5">
                 <h3 className="text-[16px] font-bold text-[#1F4D27]">Inversión / Presupuesto</h3>
                 <div className="text-[13px] text-[#6B625A] mt-0.5 mb-3.5">Pauta del período (gastos aprobados)</div>
                 <div className="flex justify-between items-center gap-3 flex-wrap">
-                  <div className="font-extrabold text-[22px] text-[#1F4D27]" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>{CLP(panel.kpis.inversion)}</div>
-                  <button disabled className="text-[14px] font-semibold rounded-xl px-[18px] py-2.5 cursor-not-allowed" style={{ background: '#CFC4AD', color: '#7A7060' }} title="Acción de escritura — se habilita en el próximo paso">Aprobar presupuesto</button>
+                  <div className="font-extrabold text-[22px] text-[#1F4D27]">{CLP(panel.kpis.inversion)}</div>
+                  <button onClick={aprobarPresupuesto} disabled={busy} className="text-[14px] font-semibold rounded-xl px-[18px] py-2.5 bg-[#307139] text-white disabled:opacity-50">Aprobar presupuesto</button>
                 </div>
               </div>
             </div>
@@ -295,9 +404,9 @@ export default function AreaBrotesSocioPage() {
 
 function KPI({ titulo, valor, sub }: { titulo: string; valor: string; sub: string }) {
   return (
-    <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xlp-[18px]">
+    <div className="bg-[#FFFDF7] border border-[#ECE2CF] rounded-2xl p-[18px]">
       <div className="text-[13px] text-[#6B625A] font-semibold">{titulo}</div>
-      <div className="text-[27px] font-extrabold text-[#1F4D27] mt-1.5" style={{ fontFamily: 'var(--font-archivo, inherit)' }}>{valor}</div>
+      <div className="text-[27px] font-extrabold text-[#1F4D27] mt-1.5">{valor}</div>
       <div className="text-[12px] text-[#6B625A] mt-1">{sub}</div>
     </div>
   )
