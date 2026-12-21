@@ -233,7 +233,7 @@ export function formatEstadoPedido(p: PedidoResumen): string {
 }
 
 // ── Textos por intención, construidos a partir de la info (editable) ──
-const despachoTexto = (info: InfoMarca) => info.despacho.nota
+const despachoTexto = (info: InfoMarca) => `🚚 ${info.despacho.nota}`
 // "Cómo comprar" en modo reglas (sin IA): califica primero el canal, porque el
 // camino es distinto (minorista = web; mayorista = registro, no portal).
 const comprarTexto = (info: InfoMarca) =>
@@ -250,7 +250,7 @@ const productosTexto = (info: InfoMarca) => {
 }
 const saludoTexto = (info: InfoMarca) =>
   (info.saludo && info.saludo.trim()) ||
-  `¡Hola! 👋 Bienvenido/a a ${info.marca}. Soy ${info.asistente_nombre}, tu asistente de ventas. ` +
+  `¡Hola! 👋 Bienvenido/a a ${info.marca}. Soy ${info.asistente_nombre} 🤖, tu asistente de ventas. ` +
   `¿En qué te puedo ayudar hoy? 😊`
 const cierreHumanoTexto = (info: InfoMarca) =>
   (info.cierre_humano && info.cierre_humano.trim()) || CIERRE_HUMANO_DEFAULT
@@ -335,8 +335,10 @@ function systemPrompt(pedido: PedidoResumen | null, info: InfoMarca): string {
   }
   return (
     `Eres ${info.asistente_nombre}, asistente de ventas por WhatsApp de ${info.marca} (comida vegana asiática, Chile). ` +
-    'Hablas en español de Chile: cálida, cercana y breve (1-3 frases), con tuteo y algún emoji natural. ' +
-    `En tu PRIMER saludo preséntate por tu nombre ("${info.asistente_nombre}") y da la bienvenida. ` +
+    'Hablas en español de Chile: cálida, cercana y breve (1-3 frases), con tuteo. ' +
+    'USA EMOJIS relacionados al tema, con naturalidad (1-2 por mensaje, nunca forzados): 🚚 para despacho/envíos, 🌱 o 🍗 para proteínas vegetales/productos, 🛒 para comprar, 🕐 para horarios, 🏪 para mayoristas, y 💚 cuando el cliente agradece o para cerrar con cariño. ' +
+    `Cuando te nombres, hazlo como "${info.asistente_nombre} 🤖". En tu PRIMER saludo preséntate por tu nombre y da la bienvenida. ` +
+    'Si el cliente agradece (gracias, muchas gracias), responde cálido y breve con un 💚. ' +
     'OBJETIVO DOBLE: (a) ayudar con información VERDADERA y (b) VENDER — cuando venga al caso, recomienda los productos más vendidos y motiva a concretar la compra para subir el ticket, sin ser insistente ni inventar. ' +
     // Calificación de canal
     'CALIFICA EL CANAL: si el cliente pregunta por precios, productos o cómo comprar y aún no sabes su tipo, PRIMERO pregúntale amablemente si es para CONSUMO PROPIO (minorista) o para su NEGOCIO/comercio (mayorista). No asumas. ' +
