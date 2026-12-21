@@ -19,7 +19,7 @@ import crypto from 'node:crypto'
 import { createServerClient } from '@/lib/supabase/server'
 import { generarRespuesta } from '@/lib/whatsapp/responder'
 import { enviarWhatsApp } from '@/lib/whatsapp/send'
-import { buscarPedidoPorTelefono, registrarAlertaHumano, registrarComunicacion, cargarInfoMarca } from '@/lib/whatsapp/datos'
+import { buscarPedidoPorTelefono, registrarAlertaHumano, registrarComunicacion, cargarInfoMarca, cargarHistorial, guardarTurnos } from '@/lib/whatsapp/datos'
 
 export const runtime = 'nodejs' // necesitamos crypto + el cuerpo crudo
 export const dynamic = 'force-dynamic'
@@ -115,9 +115,16 @@ export async function POST(req: NextRequest) {
       try {
         const pedido = await buscarPedidoPorTelefono(db, from)
         const efectivo = texto.trim() || 'hola' // mensaje no-texto → saludo/ayuda
-        const respuesta = await generarRespuesta(efectivo, { pedido, info })
+        // Memoria de la conversación (para no reiniciar la pregunta cada vez).
+        const historial = await cargarHistorial(db, from)
+        const respuesta = await generarRespuesta(efectivo, { pedido, info, historial })
 
         const envio = await enviarWhatsApp(from, respuesta.texto)
+        // Guardamos el turno solo si la respuesta salió (si falló el envío, el
+        // cliente no la recibió: no la damos por dicha).
+        if (envio.ok) {
+          await guardarTurnos(db, from, { cliente: efectivo, bot: respuesta.texto })
+        }
         if (!envio.ok) {
           // Observabilidad: un envío fallido NO debe ser invisible. Logueamos
           // el status + el mensaje de error de Meta (ej. 190 token, 131030

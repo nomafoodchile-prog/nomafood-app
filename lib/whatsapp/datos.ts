@@ -9,11 +9,17 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizarTelefonoCL } from '@/lib/whatsapp'
-import { BROTES_INFO, type PedidoResumen, type Respuesta, type InfoMarca } from '@/lib/whatsapp/responder'
+import { BROTES_INFO, type PedidoResumen, type Respuesta, type InfoMarca, type TurnoConversacion } from '@/lib/whatsapp/responder'
 
 // Clave única en app_config donde se guarda la configuración editable del bot
 // (lo que Naty modifica desde el panel Gerencia › Bot WhatsApp).
 export const CLAVE_INFO_WHATSAPP = 'whatsapp_brotes_info'
+
+// Memoria de conversación por teléfono (sin tabla nueva: una fila en app_config
+// por cliente, clave `waconv:<tel>`). Ventana y tope para no crecer sin control.
+const PREFIJO_CONV = 'waconv:'
+const CONV_MAX_TURNOS = 12          // guardamos los últimos N turnos
+const CONV_FRESCURA_MS = 12 * 60 * 60 * 1000 // >12 h sin hablar → conversación nueva
 
 type Row = Record<string, unknown>
 const S = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -292,4 +298,65 @@ export async function cargarInfoMarca(db: SupabaseClient): Promise<InfoMarca> {
   } catch {
     return BROTES_INFO
   }
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// MEMORIA DE CONVERSACIÓN por teléfono (para que el bot mantenga el hilo y no
+// repita la pregunta). Sin tabla nueva: una fila en app_config por cliente,
+// clave `waconv:<tel>`, con los últimos turnos + marca de tiempo. Best-effort:
+// ante cualquier fallo NO interrumpe la atención (devuelve [] / no lanza).
+// ───────────────────────────────────────────────────────────────────────────
+const claveConv = (telefono: string) => PREFIJO_CONV + (normalizarTelefonoCL(telefono) || S(telefono))
+
+function saneaTurnos(v: unknown): TurnoConversacion[] {
+  if (!Array.isArray(v)) return []
+  return v
+    .map(x => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
+    .map(x => ({ rol: S(x.rol) === 'bot' ? 'bot' as const : 'cliente' as const, texto: S(x.texto).slice(0, 1500).trim() }))
+    .filter(t => t.texto)
+    .slice(-CONV_MAX_TURNOS)
+}
+
+/**
+ * Devuelve los últimos turnos de la conversación de este teléfono, SOLO si la
+ * conversación sigue "fresca" (último mensaje hace menos de CONV_FRESCURA_MS);
+ * si es vieja, se considera una conversación nueva y devuelve []. Nunca lanza.
+ */
+export async function cargarHistorial(db: SupabaseClient, telefono: string): Promise<TurnoConversacion[]> {
+  try {
+    const { data, error } = await db
+      .from('app_config')
+      .select('valor')
+      .eq('clave', claveConv(telefono))
+      .maybeSingle()
+    if (error || !data?.valor) return []
+    const parsed = typeof data.valor === 'string' ? JSON.parse(data.valor) : data.valor
+    const o = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>
+    const ts = Number(o.actualizado || 0)
+    if (ts && Date.now() - ts > CONV_FRESCURA_MS) return [] // conversación vieja → arranca de cero
+    return saneaTurnos(o.turnos)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Agrega el turno del cliente y el del bot a la memoria de la conversación,
+ * acotando a los últimos CONV_MAX_TURNOS. Best-effort (no lanza).
+ */
+export async function guardarTurnos(
+  db: SupabaseClient,
+  telefono: string,
+  args: { cliente: string; bot: string }
+): Promise<void> {
+  try {
+    const previos = await cargarHistorial(db, telefono)
+    const turnos = saneaTurnos([
+      ...previos,
+      { rol: 'cliente', texto: args.cliente },
+      { rol: 'bot', texto: args.bot },
+    ])
+    const valor = JSON.stringify({ turnos, actualizado: Date.now() })
+    await db.from('app_config').upsert({ clave: claveConv(telefono), valor }, { onConflict: 'clave' })
+  } catch { /* la memoria es best-effort: si falla, no rompe la atención */ }
 }
