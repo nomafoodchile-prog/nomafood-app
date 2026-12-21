@@ -36,6 +36,7 @@ import {
   Ship,
   TrendingUp,
   Bot,
+  Handshake,
 } from 'lucide-react'
 import { Logo } from './Logo'
 import { supabase } from '@/lib/supabase/client'
@@ -58,6 +59,7 @@ const navItems: NavItem[] = [
   { label: 'Agente', href: '/gerencia/agente', icon: Bot },
   { label: 'Bot WhatsApp', href: '/gerencia/whatsapp-bot', icon: MessageCircle },
   { label: 'Brotes Asian Street', href: '/aldea', icon: Sprout },
+  { label: 'Brotes · Socio', href: '/brotes-socio', icon: Handshake },
   {
     label: 'Operaciones',
     icon: ChefHat,

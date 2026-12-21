@@ -29,6 +29,7 @@ export default async function CentralLayout({ children }: { children: React.Reac
   if (!role || !CENTRAL_ROLES.includes(role)) {
     if (role === 'Mayorista') redirect('/portal/mayoristas/cuenta')
     if (role === 'Chofer') redirect('/chofer')
+    if (role === 'SocioBrotes') redirect('/brotes')
     redirect('/login')
   }
 
