@@ -155,6 +155,40 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   }
 
   const [modificandoId, setModificandoId] = useState<string | null>(null)
+  const [repitiendoId, setRepitiendoId] = useState<string | null>(null)
+  // Volver a pedir: duplica un pedido anterior al carrito (sin cancelarlo),
+  // solo con los productos que siguen en catálogo y con stock, a precio actual.
+  function repetirPedido(pedido: Pedido) {
+    setRepitiendoId(pedido.id)
+    try {
+      const nuevos: CartItem[] = []
+      let omitidos = 0
+      for (const it of pedido.items) {
+        const prod = catalogo.find(p => p.id === it.producto_id)
+        const disponible = prod && (prod.stock_actual > 0 || prod.modalidad_produccion === 'contra_pedido')
+        if (!prod || !disponible) { omitidos++; continue }
+        nuevos.push({
+          producto_id: prod.id, producto_nombre: prod.nombre, producto_sku: prod.sku,
+          precio_lista: prod.precio_lista, precio_mayorista: prod.precio_mayorista,
+          unidad: prod.unidad, cantidad: it.cantidad,
+        })
+      }
+      if (nuevos.length === 0) { showFeedback('Esos productos ya no están disponibles. 😕'); return }
+      setCart(prev => {
+        const map = new Map<string, CartItem>(prev.map(i => [i.producto_id, { ...i }] as [string, CartItem]))
+        for (const ni of nuevos) {
+          const ex = map.get(ni.producto_id)
+          if (ex) ex.cantidad += ni.cantidad
+          else map.set(ni.producto_id, ni)
+        }
+        return Array.from(map.values())
+      })
+      setVista('catalogo'); setShowCart(true)
+      showFeedback(omitidos > 0 ? `Agregamos tu pedido al carrito (${omitidos} ya no disponibles). 🛒` : 'Agregamos tu pedido anterior al carrito. 🛒')
+    } finally {
+      setRepitiendoId(null)
+    }
+  }
   // Modificar un pedido que aún NO se ha pagado: devuelve sus productos al carrito
   // (sumándolos a lo que ya haya) y borra el pedido pendiente para no duplicarlo.
   async function modificarPedido(pedido: Pedido) {
@@ -868,6 +902,9 @@ export default function PortalMayoristas({ params }: { params: { token: string }
                           </button>
                         </div>
                       )}
+                      <button onClick={() => repetirPedido(pedido)} disabled={repitiendoId === pedido.id} style={{ marginTop: 10, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'var(--pm-beige2)', color: 'var(--pm-pino)', border: '1px solid var(--pm-oro)', fontWeight: 700, padding: '10px', borderRadius: 11, cursor: 'pointer' }}>
+                        {repitiendoId === pedido.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Volver a pedir
+                      </button>
                     </div>
                   ))}
                 </div>
