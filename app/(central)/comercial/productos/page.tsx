@@ -147,8 +147,11 @@ export default function ProductosPage() {
 
   async function abrir(id: string) {
     setError(null); setOk(false); setTab('general'); setShowHist(false)
-    const { data } = await supabase.from('products').select('*').eq('id', id).single()
-    setForm((data as Row) || {}); setSel(id)
+    // Por API: el navegador no tiene permiso para leer costos ni márgenes.
+    const r = await fetch(`/api/central/productos?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).catch(() => null)
+    const d = await r?.json().catch(() => null)
+    if (!r?.ok || !d?.producto) { setError(d?.error || 'No se pudo abrir el producto'); return }
+    setForm(d.producto as Row); setSel(id)
     const { data: h } = await supabase.from('product_audit_log').select('id, created_at, usuario_email, campo, valor_anterior, valor_nuevo').eq('product_id', id).order('created_at', { ascending: false }).limit(50)
     setHist((h as AuditRow[]) || [])
   }
@@ -165,7 +168,7 @@ export default function ProductosPage() {
   async function guardar() {
     setSaving(true); setError(null); setOk(false)
     const fields: Record<string, Val> = {}
-    for (const k of EDIT_KEYS) fields[k] = form[k] ?? null
+    for (const k of EDIT_KEYS) if (k in form) fields[k] = form[k] ?? null // lo que no se cargó no se borra
     const r = await fetch('/api/central/productos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'update', id: sel, fields }) })
     const d = await r.json(); setSaving(false)
     if (!r.ok) { setError(d.error || 'No se pudo guardar'); return }
@@ -211,7 +214,7 @@ export default function ProductosPage() {
   }
 
   const tipoActual = String(form.tipo_producto || 'terminado_fabricado')
-  const tabsVisibles = TABS.filter(t => !t.tipos || t.tipos.includes(tipoActual))
+  const tabsVisibles = TABS.filter(t => (!t.tipos || t.tipos.includes(tipoActual)) && (t.id !== 'costos' || 'costo_total' in form))
   const tabActual = tabsVisibles.find(t => t.id === tab) || tabsVisibles[0]
   const categoriasPresentes = Array.from(new Set(lista.map(p => String(p.categoria || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'))
   const filtrados = lista.filter(p =>

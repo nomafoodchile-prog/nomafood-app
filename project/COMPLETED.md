@@ -1,5 +1,15 @@
 # COMPLETED — entregas con evidencia
 
+## 2026-12-16 — Seguridad: nadie puede cambiar su propio rol (rama `fix/costos-productos-rol`)
+- REEMPLAZADA: cerrado en producción con `seguridad-roles/` de `feature/portal-ventas`; no aplicar esta versión.
+- Riesgo confirmado en producción. Migración, pasos y reversa: `supabase/migrations/profiles-rol/README.md`. No requiere desplegar código.
+- Evidencia: `supabase/test/profiles-rol/pruebas.mjs` → 13/13.
+
+## 2026-12-16 — Seguridad: costos y márgenes de productos (rama `fix/costos-productos-rol`, NO desplegada, SQL NO aplicado)
+- Costos y márgenes de `products` fuera del alcance del navegador; la ficha se lee por `GET /api/central/productos` con control de rol. Detalle, orden de aplicación y reversa: `supabase/migrations/costos-productos/README.md`.
+- Recetas: costos fuera del navegador y fórmulas cerradas a mayorista y chofer (`0002_restringir_recetas.sql`, ficha por `GET /api/central/recetas`).
+- Evidencia: `supabase/test/costos-productos/pruebas.mjs`, `tsc` y `next build`.
+
 ## 2026-12-16 — Seguridad: accesos y precios mayoristas (rama `fix/seguridad-accesos-precios`, NO desplegada)
 - `api/mayoristas/crear-cuenta` y `enviar-acceso` exigen sesión con rol interno (401/403). `reenviar-acceso` y `set-password` no cambian: son públicos a propósito y no entregan enlaces / exigen token de un uso.
 - `api/portal/mayoristas/[token]/pedido`: precio, nombre, SKU y unidad salen de `products`; del navegador solo se usan `producto_id` y `cantidad`. Firma y respuesta iguales.

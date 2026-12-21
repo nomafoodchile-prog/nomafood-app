@@ -34,6 +34,7 @@ export default function RecetasPage() {
   const [ings, setIngs] = useState<Row[]>([])
   const [pasos, setPasos] = useState<Row[]>([])
   const [tab, setTab] = useState('general')
+  const [verCostos, setVerCostos] = useState(false)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string[] | null>(null)
@@ -52,25 +53,28 @@ export default function RecetasPage() {
     supabase.from('catalogos').select('valor').eq('tipo', 'area').eq('activo', true).order('valor').then(({ data }) => setAreas(((data as Row[]) || []).map(r => S(r.valor))))
   }, [cargarLista])
 
+  // Por API: el navegador no tiene permiso para leer los costos de recetas.
+  async function leer(query: string): Promise<Row | null> {
+    const r = await fetch(`/api/central/recetas?${query}`, { cache: 'no-store' }).catch(() => null)
+    const d = await r?.json().catch(() => null) as Row | null
+    if (!r?.ok || !d) { setErr([S(d?.error) || 'No se pudo abrir la receta']); return null }
+    setVerCostos(!!d.verCostos)
+    return d
+  }
+
   async function abrir(id: string) {
     setMsg(null); setErr(null); setTab('general')
-    const { data: rec } = await supabase.from('recetas').select('*').eq('id', id).single()
-    setReceta((rec as Row) || {}); setSel(id)
-    const { data: vers } = await supabase.from('receta_versiones').select('*').eq('receta_id', id).order('version', { ascending: false })
-    const vlist = (vers as Row[]) || []
-    setVersiones(vlist)
-    const activa = vlist.find(v => S(v.id) === S((rec as Row)?.version_activa_id)) || vlist[0] || {}
+    const d = await leer(`id=${encodeURIComponent(id)}`)
+    if (!d) return
+    const rec = d.receta as Row, vlist = d.versiones as Row[]
+    setReceta(rec); setSel(id); setVersiones(vlist)
+    const activa = vlist.find(v => S(v.id) === S(rec.version_activa_id)) || vlist[0] || {}
     cargarVersion(S(activa.id))
   }
 
   async function cargarVersion(versionId: string) {
-    if (!versionId) { setVersion({}); setIngs([]); setPasos([]); return }
-    const { data: v } = await supabase.from('receta_versiones').select('*').eq('id', versionId).single()
-    setVersion((v as Row) || {})
-    const { data: i } = await supabase.from('receta_ingredientes').select('*').eq('version_id', versionId).order('orden')
-    setIngs((i as Row[]) || [])
-    const { data: p } = await supabase.from('receta_pasos').select('*').eq('version_id', versionId).order('orden')
-    setPasos((p as Row[]) || [])
+    const d = versionId ? await leer(`version_id=${encodeURIComponent(versionId)}`) : null
+    setVersion((d?.version as Row) || {}); setIngs((d?.ingredientes as Row[]) || []); setPasos((d?.pasos as Row[]) || [])
   }
 
   async function api(payload: Row): Promise<Row | null> {
@@ -194,7 +198,7 @@ export default function RecetasPage() {
     )
   }
 
-  const tabs = [['general', 'General'], ['rend', 'Rendimiento'], ['ing', 'Ingredientes'], ['pasos', 'Paso a paso'], ['cal', 'Calidad'], ['cost', 'Costos'], ['ver', 'Versiones']]
+  const tabs = [['general', 'General'], ['rend', 'Rendimiento'], ['ing', 'Ingredientes'], ['pasos', 'Paso a paso'], ['cal', 'Calidad'], ['cost', 'Costos'], ['ver', 'Versiones']].filter(([id]) => id !== 'cost' || verCostos)
 
   return (
     <div className="space-y-4">
@@ -231,7 +235,7 @@ export default function RecetasPage() {
           {tab === 'rend' && (
             <div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {[['rendimiento_cantidad', 'Rendimiento (cantidad)', 'number'], ['rendimiento_unidad', 'Unidad de rendimiento', 'sel'], ['porcion_estandar_g', 'Porción estándar (g)', 'number'], ['tiempo_trabajo_min', 'Tiempo de trabajo efectivo (min)', 'number'], ['tiempo_reposo_min', 'Reposo / enfriado (min)', 'number'], ['operarios_ideal', 'Operarios ideales', 'number'], ['merma_operativa_pct', 'Merma operativa por lote (%)', 'number'], ['costo_hora_mo', 'Costo hora mano de obra', 'number']].map(([k, lbl, t]) => (
+                {[['rendimiento_cantidad', 'Rendimiento (cantidad)', 'number'], ['rendimiento_unidad', 'Unidad de rendimiento', 'sel'], ['porcion_estandar_g', 'Porción estándar (g)', 'number'], ['tiempo_trabajo_min', 'Tiempo de trabajo efectivo (min)', 'number'], ['tiempo_reposo_min', 'Reposo / enfriado (min)', 'number'], ['operarios_ideal', 'Operarios ideales', 'number'], ['merma_operativa_pct', 'Merma operativa por lote (%)', 'number'], ['costo_hora_mo', 'Costo hora mano de obra', 'number']].filter(([k]) => k !== 'costo_hora_mo' || verCostos).map(([k, lbl, t]) => (
                   <div key={k}><label className="text-xs text-gray-500">{lbl}</label>{t === 'sel' ? <select className="noma-input mt-1" value={S(version[k])} disabled={aprobada} onChange={e => setV(k, e.target.value)}><option value="">—</option>{UNIDADES.map(u => <option key={u} value={u}>{u}</option>)}</select> : <input type="number" className="noma-input mt-1" value={S(version[k])} disabled={aprobada} onChange={e => setV(k, e.target.value)} />}</div>
                 ))}
               </div>
@@ -248,7 +252,7 @@ export default function RecetasPage() {
 
           {tab === 'ing' && (
             <div>
-              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-gray-400 text-left text-xs uppercase"><th className="py-2 pr-2">Componente (Maestro)</th><th className="py-2 pr-2">Tipo</th><th className="py-2 pr-2">Cant.</th><th className="py-2 pr-2">Unidad</th><th className="py-2 pr-2">Merma%</th><th className="py-2 pr-2 text-right">Costo</th><th></th></tr></thead>
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-gray-400 text-left text-xs uppercase"><th className="py-2 pr-2">Componente (Maestro)</th><th className="py-2 pr-2">Tipo</th><th className="py-2 pr-2">Cant.</th><th className="py-2 pr-2">Unidad</th><th className="py-2 pr-2">Merma%</th>{verCostos && <th className="py-2 pr-2 text-right">Costo</th>}<th></th></tr></thead>
               <tbody>{ings.map((it, i) => { const p = prodById(it.producto_id); return (
                 <tr key={i} className="border-t border-gray-50">
                   <td className="py-1.5 pr-2"><select className="noma-input !h-8" value={S(it.producto_id)} disabled={aprobada} onChange={e => setIngs(a => a.map((x, j) => j === i ? { ...x, producto_id: e.target.value } : x))}><option value="">—</option>{products.map(pr => <option key={S(pr.id)} value={S(pr.id)}>{S(pr.nombre)}</option>)}</select></td>
@@ -256,7 +260,7 @@ export default function RecetasPage() {
                   <td className="py-1.5 pr-2"><input type="number" className="noma-input !h-8 w-16" value={S(it.cantidad)} disabled={aprobada} onChange={e => setIngs(a => a.map((x, j) => j === i ? { ...x, cantidad: e.target.value } : x))} /></td>
                   <td className="py-1.5 pr-2"><select className="noma-input !h-8" value={S(it.unidad)} disabled={aprobada} onChange={e => setIngs(a => a.map((x, j) => j === i ? { ...x, unidad: e.target.value } : x))}><option value="">—</option>{UNIDADES.map(u => <option key={u} value={u}>{u}</option>)}</select></td>
                   <td className="py-1.5 pr-2"><input type="number" className="noma-input !h-8 w-14" value={S(it.merma_pct)} disabled={aprobada} onChange={e => setIngs(a => a.map((x, j) => j === i ? { ...x, merma_pct: e.target.value } : x))} /></td>
-                  <td className="py-1.5 pr-2 text-right">{clp(N(p?.precio) * N(it.cantidad))}</td>
+                  {verCostos && <td className="py-1.5 pr-2 text-right">{clp(N(p?.precio) * N(it.cantidad))}</td>}
                   <td className="py-1.5">{!aprobada && <button onClick={() => setIngs(a => a.filter((_, j) => j !== i))} className="text-gray-400 hover:text-red-500"><Trash2 size={14} /></button>}</td>
                 </tr>) })}</tbody></table></div>
               {!aprobada && <div className="flex gap-2 mt-3"><button onClick={() => setIngs(a => [...a, { producto_id: '', tipo_componente: 'materia_prima', cantidad: 1, unidad: 'kilo', merma_pct: 0 }])} className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 hover:border-[#307139]"><Plus size={14} className="inline" /> Agregar ingrediente</button><button onClick={guardarIngs} disabled={saving} className="noma-btn-primary text-sm">Guardar ingredientes</button></div>}
@@ -296,7 +300,7 @@ export default function RecetasPage() {
             </div>
           )}
 
-          {tab === 'cost' && (
+          {tab === 'cost' && verCostos && (
             <table className="w-full text-sm"><tbody>
               <tr className="border-b border-gray-100"><td className="py-2 text-gray-500">Materias primas</td><td className="py-2 text-right">{clp(cMp)}</td></tr>
               <tr className="border-b border-gray-100"><td className="py-2 text-gray-500">Preelaboraciones</td><td className="py-2 text-right">{clp(cPre)}</td></tr>
