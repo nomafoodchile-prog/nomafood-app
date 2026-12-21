@@ -10,6 +10,8 @@ import { waLink } from '@/lib/whatsapp'
 import { useYo } from '../../_c/Sesion'
 import { Aviso, boton, boton2, Cabecera, campo, Campo, Chip, Estado, Hoja, useDatos, Vacio } from '../../_c/ui'
 
+// Lo que fabrica Brotes va siempre primero (misma lista de categorías que catálogo, web y portal mayorista)
+const PRIMERO = 'Proteínas Vegetales', rango = (c?: string) => (c === PRIMERO ? 0 : 1)
 const DISP: Record<string, [string, string]> = { disponible: ['Disponible', 'verde'], a_pedido: ['A pedido', 'azul'], sin_stock: ['Sin stock', 'rojo'] }
 export default function Catalogo() {
   const { yo } = useYo(), sp = useSearchParams(), router = useRouter(), cid = sp.get('cliente'), d = useDatos<any[]>('ven_catalogo', { p_cliente: cid }), c = useDatos(cid ? 'ven_cliente' : null, { p_id: cid }).data
@@ -17,8 +19,8 @@ export default function Catalogo() {
   useEffect(() => { try { setFav(JSON.parse(localStorage.getItem('ventas:fav') || '[]')) } catch {} }, [])
   const favear = (id: string) => { const n = fav.includes(id) ? fav.filter(x => x !== id) : [...fav, id]; setFav(n); localStorage.setItem('ventas:fav', JSON.stringify(n)) }
   const cant = (id: string, n: number) => { setK(crypto.randomUUID()); setCar(v => { const x = { ...v }; if (n > 0) x[id] = n; else delete x[id]; return x }) }
-  const P = d.data || [], cats = Array.from(new Set(P.map(p => p.categoria).filter(Boolean))), tk = norm(q).split(' ').filter(Boolean)
-  const vis = P.filter(p => tk.every(t => norm(`${p.nombre} ${p.sku || ''} ${p.categoria || ''}`).includes(t)) && (!cat || (cat === '*fav' ? fav.includes(p.id) : cat === '*rec' ? p.recomendado : cat === '*com' ? p.comprado : p.categoria === cat))).sort((a, b) => Number(b.recomendado) - Number(a.recomendado))
+  const P = d.data || [], cats = Array.from(new Set(P.map(p => p.categoria).filter(Boolean))).sort((a, b) => rango(a) - rango(b)), tk = norm(q).split(' ').filter(Boolean)
+  const vis = P.filter(p => tk.every(t => norm(`${p.nombre} ${p.sku || ''} ${p.categoria || ''}`).includes(t)) && (!cat || (cat === '*fav' ? fav.includes(p.id) : cat === '*rec' ? p.recomendado : cat === '*com' ? p.comprado : p.categoria === cat))).sort((a, b) => Number(b.recomendado) - Number(a.recomendado) || rango(a.categoria) - rango(b.categoria))
   const lin = P.filter(p => car[p.id]), neto = lin.reduce((s, p) => s + p.precio * car[p.id], 0), items = lin.map(p => ({ producto_id: p.id, cantidad: car[p.id] }))
   async function cotizar() { setOcupado(true); setError(''); try { setOk({ t: 'cot', ...(await rpc('ven_cotizar', { p: { cliente_id: cid, items, descuento_extra_pct: Number(extra) || 0, observaciones: obs || null, idem_key: k } })) }) } catch (e) { setError((e as Error).message) } setOcupado(false) }
   async function pedir() { setOcupado(true); setError(''); try { setOk({ t: 'ped', ...(await enviar('/api/portal/ventas/pedido', { cliente_id: cid, items, notas: obs, fecha_entrega_req: fecha || null, idem_key: k })) }) } catch (e) { setError((e as Error).message) } setOcupado(false) }
