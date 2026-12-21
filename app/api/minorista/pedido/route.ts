@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
+import { registrarAtribucionMinorista } from '@/lib/brotes/atribucion-store'
 
 // Recibe pedidos minorista desde la web (WooCommerce) y los guarda en la Central.
 // Seguridad: secreto compartido (header x-min-secret o body.secret).
@@ -69,6 +70,11 @@ export async function POST(req: NextRequest) {
         }))
       )
     }
+
+    // Brotes CRM — captura de origen (best-effort, NUNCA rompe el pedido).
+    // Si la web manda atribución (WooCommerce Order Attribution / utm_* / objeto
+    // `atribucion`), se guarda en crm_atribucion para el motor de reparto 70/30.
+    await registrarAtribucionMinorista(supabase, pedido, body as Record<string, unknown>)
 
     return NextResponse.json({ ok: true, id: pedido.id, numero: pedido.numero })
   } catch (e) {

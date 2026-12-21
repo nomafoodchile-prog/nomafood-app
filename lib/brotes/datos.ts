@@ -204,16 +204,24 @@ export async function reunirVentasBrotes(
     })
   }
 
-  // ── Override de atribución explícita (crm_atribucion) ─────────────────────
-  const atribManual = new Set<string>() // pedidoId con atribución socio forzada
+  // ── Atribución desde crm_atribucion: override económico + ORIGEN minorista ──
+  // (Pieza 1 "lado receptor": el webhook minorista guarda aquí el origen UTM; el
+  //  mayorista ya trae origen vía access_requests.origen.)
+  const atribManual = new Set<string>()             // pedidoId con atribución socio forzada
+  const origenMinorista = new Map<string, string>() // minorista_pedido_id → origen (más reciente)
   try {
     const { data: atrib } = await db
       .from('crm_atribucion')
-      .select('mayorista_pedido_id, minorista_pedido_id, atribuido_al_socio')
-      .eq('atribuido_al_socio', true)
+      .select('mayorista_pedido_id, minorista_pedido_id, atribuido_al_socio, origen, evento_ts')
+      .order('evento_ts', { ascending: false })
     for (const a of atrib || []) {
-      if (a.mayorista_pedido_id) atribManual.add(String(a.mayorista_pedido_id))
-      if (a.minorista_pedido_id) atribManual.add(String(a.minorista_pedido_id))
+      if (a.atribuido_al_socio) {
+        if (a.mayorista_pedido_id) atribManual.add(String(a.mayorista_pedido_id))
+        if (a.minorista_pedido_id) atribManual.add(String(a.minorista_pedido_id))
+      }
+      if (a.minorista_pedido_id && a.origen && !origenMinorista.has(String(a.minorista_pedido_id))) {
+        origenMinorista.set(String(a.minorista_pedido_id), String(a.origen))
+      }
     }
   } catch { /* tabla aún no existe */ }
 
