@@ -85,6 +85,7 @@ const navItems: NavItem[] = [
       { label: 'Pedidos minorista', href: '/comercial/pedidos-minorista', icon: ShoppingCart },
       { label: 'Productos', href: '/comercial/productos', icon: Tag },
       { label: 'Clientes', href: '/comercial/clientes', icon: Users },
+      { label: 'Ventas en terreno', href: '/comercial/vendedores', icon: UserCircle },
       { label: 'Direcciones', href: '/comercial/direcciones', icon: MapPin },
       { label: 'Campañas', href: '/comercial/campanas', icon: Megaphone },
       { label: 'Importaciones', href: '/comercial/importaciones', icon: Ship },

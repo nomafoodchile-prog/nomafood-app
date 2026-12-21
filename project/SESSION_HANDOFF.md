@@ -1,5 +1,11 @@
 # SESSION_HANDOFF — retomar el proyecto
 
+## 2026-12-16 — Portal de Ventas en terreno (rama `feature/portal-ventas`, NO desplegada)
+- Construido y probado en local: portal `/ventas`, panel `Comercial › Ventas en terreno`, migraciones `supabase/migrations/portal-ventas/` (**NO aplicadas**).
+- Informe y limitaciones: `docs/portal-ventas/`. Orden de migración, reversa y pruebas: README de esa carpeta de migraciones.
+- Sigue: ensayo en Supabase de staging y teléfonos reales, con autorización de la dueña.
+- Riesgos preexistentes a corregir aparte: `/api/mayoristas/crear-cuenta` sin validar sesión; `/api/portal/mayoristas/[token]/pedido` confía en `precio_lista` del navegador.
+
 _Última actualización: 2026-11-20._
 
 ## Entregable A — Comparación de repos/ramas (read-only, verificada)
