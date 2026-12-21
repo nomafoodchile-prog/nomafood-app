@@ -30,13 +30,13 @@ export default function PickerLoginPage() {
           <div className="w-16 h-16 rounded-2xl bg-[#1b2a4a] flex items-center justify-center mb-4">
             <PackageCheck className="w-8 h-8 text-[#c9a24e]" />
           </div>
-          <h1 className="text-xl font-bold text-[#1b2a4a] tracking-wide">NOMMA FOOD</h1>
+          <h1 className="text-xl font-bold text-[#1b2a4a] tracking-wide">BROTES ASIÁTICOS</h1>
           <p className="text-sm text-gray-500 mt-1">Portal Picker · Armado</p>
         </div>
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
           <div>
             <label className="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Correo</label>
-            <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="picker@nommafood.cl"
+            <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="tu-correo@ejemplo.cl"
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-[#1b2a4a] focus:outline-none focus:ring-2 focus:ring-[#1b2a4a]/10 text-sm" />
           </div>
           <div>
@@ -50,7 +50,7 @@ export default function PickerLoginPage() {
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Iniciar sesión
           </button>
         </form>
-        <p className="text-center text-xs text-gray-400 mt-6">Alma Libre Grupo SpA · Nomma Food</p>
+        <p className="text-center text-xs text-gray-400 mt-6">Alma Libre Grupo SpA · Brotes Asiáticos</p>
       </div>
     </div>
   )

@@ -49,7 +49,7 @@ function printProc(maq: Maquina, t: Tarea) {
     </table>
     <p><span class="t">Tiempo estimado: ${t.tiempo_estimado_min ? t.tiempo_estimado_min + ' min' : '—'}</span> ${t.requiere_tecnico ? '<span class="t" style="background:#fde;color:#a24">Requiere técnico</span>' : ''}</p>
     <h3>Paso a paso</h3><ol>${pasos || '<li>(Sin pasos registrados)</li>'}</ol>
-    <div class="foot">NOMMA FOOD &middot; Procedimiento de mantención &middot; Fecha: ____ / ____ / ______ &middot; Firma responsable: ____________________</div>
+    <div class="foot">BROTES ASIÁTICOS &middot; Procedimiento de mantención &middot; Fecha: ____ / ____ / ______ &middot; Firma responsable: ____________________</div>
   </body></html>`)
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300)
 }

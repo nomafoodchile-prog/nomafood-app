@@ -2,19 +2,19 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Sprout, Loader2, Mail, Lock, ArrowLeft, CheckCircle2 } from 'lucide-react'
+import { Loader2, Mail, Lock, ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
+import { PALETA, PM_CSS, pmVars, detectarMarca, type MarcaKey } from '@/lib/portal/brand'
 
-// Marca-consciente: el portal detecta la marca por ?marca=brotes (y la recuerda),
-// para que un cliente de Brotes NUNCA vea la marca NOMMA.
-const TEMAS = {
-  nomma:  { primary: '#16233f', accent: '#c9a24e', accentH: '#b8923f', btnText: '#16233f', name: 'NOMMA FOOD',       solicitar: '/#solicitud-mayorista' },
-  brotes: { primary: '#143026', accent: '#e6b23f', accentH: '#d9a83a', btnText: '#143026', name: 'BROTES ASIÁTICOS', solicitar: '/solicitud-mayorista' },
-} as const
+// Marca-consciente: un cliente de Brotes NUNCA ve la marca NOMMA.
+const SOLICITAR: Record<MarcaKey, string> = {
+  brotes: '/solicitud-mayorista',
+  nomma: '/#solicitud-mayorista',
+}
 
 export default function LoginMayorista() {
   const router = useRouter()
-  const [marca, setMarca] = useState<'nomma' | 'brotes'>('nomma')
+  const [marca, setMarca] = useState<MarcaKey>('brotes')
   const [modo, setModo] = useState<'login' | 'reset'>('login')
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
@@ -22,24 +22,10 @@ export default function LoginMayorista() {
   const [err, setErr] = useState<string | null>(null)
   const [resetOk, setResetOk] = useState(false)
 
-  useEffect(() => {
-    let m: 'nomma' | 'brotes' = 'nomma'
-    try {
-      // 1) El dominio manda: si entra por mayoristas.brotesasiaticos.cl es Brotes, siempre.
-      if (window.location.hostname.includes('brotesasiaticos')) {
-        m = 'brotes'; localStorage.setItem('bma_portal_marca', 'brotes')
-      } else {
-        const q = new URLSearchParams(window.location.search).get('marca')
-        if (q === 'brotes' || q === 'nomma') { m = q; localStorage.setItem('bma_portal_marca', q) }
-        else if (localStorage.getItem('bma_portal_marca') === 'brotes') { m = 'brotes' }
-      }
-    } catch { /* localStorage puede fallar en modo privado */ }
-    setMarca(m)
-  }, [])
+  useEffect(() => { setMarca(detectarMarca()) }, [])
 
-  const t = TEMAS[marca]
+  const pal = PALETA[marca]
   const mq = marca === 'brotes' ? '?marca=brotes' : ''
-  const ring = { '--tw-ring-color': t.accent } as React.CSSProperties
 
   async function entrar(e: React.FormEvent) {
     e.preventDefault(); setErr(null); setLoading(true)
@@ -52,8 +38,7 @@ export default function LoginMayorista() {
     e.preventDefault(); setErr(null)
     if (!email.trim()) { setErr('Escribe tu correo.'); return }
     setLoading(true)
-    // Endpoint marca-consciente: a Brotes le envía SU correo (marca Brotes) con token
-    // propio durable; a NOMMA el flujo Supabase de siempre. Nunca se cruzan las marcas.
+    // Endpoint marca-consciente: a Brotes le envía SU correo con token propio durable.
     await fetch('/api/portal/mayoristas/reenviar-acceso', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.trim().toLowerCase() }),
@@ -62,39 +47,49 @@ export default function LoginMayorista() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-5" style={{ background: t.primary }}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-7">
-        <div className="flex items-center gap-2 justify-center mb-1"><Sprout className="w-6 h-6" style={{ color: t.accent }} /><span className="font-bold tracking-widest" style={{ color: t.primary }}>{t.name}</span></div>
-        <p className="text-center text-sm text-gray-500 mb-5">Portal Mayorista</p>
+    <div className="pm" style={pmVars(marca)}>
+      <style dangerouslySetInnerHTML={{ __html: PM_CSS }} />
+      <div className="pm-auth">
+        <div className="pm-auth-card" style={{ padding: 0, overflow: 'hidden' }}>
+          {/* Cabecera de marca (mismo logo/colores que el portal) */}
+          <div style={{ background: 'linear-gradient(135deg,var(--pm-pino2),var(--pm-pino))', padding: '24px 22px 20px', textAlign: 'center' }}>
+            {pal.logo
+              ? <img src={pal.logo} alt={pal.name} className="pm-auth-logo" />
+              : <div className="disp" style={{ color: 'var(--pm-oro2)', fontSize: 20 }}>{pal.name}</div>}
+            <p style={{ fontSize: 11, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--pm-oro2)', fontWeight: 700, margin: '8px 0 0' }}>Portal Mayorista</p>
+          </div>
 
-        {modo === 'reset' ? (
-          resetOk ? (
-            <div className="text-center">
-              <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-2" />
-              <p className="font-semibold" style={{ color: t.primary }}>Revisa tu correo</p>
-              <p className="text-sm text-gray-500 mt-1">Si <b>{email}</b> está registrado, te enviamos un enlace para crear una nueva contraseña.</p>
-              <button onClick={() => { setModo('login'); setResetOk(false) }} className="mt-4 text-sm underline flex items-center gap-1 mx-auto" style={{ color: t.accent }}><ArrowLeft size={14} /> Volver a ingresar</button>
-            </div>
-          ) : (
-            <form onSubmit={recuperar} className="space-y-3">
-              <p className="text-center text-sm text-gray-600 mb-1">Te enviaremos un enlace para recuperar tu contraseña.</p>
-              <div className="relative"><Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Tu correo" className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2" style={ring} /></div>
-              {err && <p className="text-sm text-red-600">{err}</p>}
-              <button type="submit" disabled={loading} className="w-full font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: t.accent, color: t.btnText }}>{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Enviar enlace'}</button>
-              <button type="button" onClick={() => { setModo('login'); setErr(null) }} className="w-full text-sm text-gray-500 flex items-center justify-center gap-1"><ArrowLeft size={14} /> Volver</button>
-            </form>
-          )
-        ) : (
-          <form onSubmit={entrar} className="space-y-3">
-            <div className="relative"><Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Tu correo" className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2" style={ring} /></div>
-            <div className="relative"><Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input type="password" required value={pass} onChange={e => setPass(e.target.value)} placeholder="Contraseña" className="w-full pl-9 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2" style={ring} /></div>
-            {err && <p className="text-sm text-red-600">{err}</p>}
-            <button type="submit" disabled={loading} className="w-full font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: t.accent, color: t.btnText }}>{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Ingresar'}</button>
-            <button type="button" onClick={() => { setModo('reset'); setErr(null) }} className="w-full text-center text-xs hover:underline" style={{ color: t.accent }}>¿Olvidaste tu contraseña?</button>
-          </form>
-        )}
+          <div style={{ padding: '24px 26px 26px' }}>
+            {modo === 'reset' ? (
+              resetOk ? (
+                <div style={{ textAlign: 'center' }}>
+                  <CheckCircle2 className="w-12 h-12" style={{ color: 'var(--pm-verde)', margin: '0 auto 8px' }} />
+                  <p className="disp" style={{ color: 'var(--pm-pino)', fontSize: 18 }}>Revisa tu correo</p>
+                  <p style={{ fontSize: 13, color: 'var(--pm-gris)', marginTop: 4 }}>Si <b>{email}</b> está registrado, te enviamos un enlace para crear una nueva contraseña.</p>
+                  <button onClick={() => { setModo('login'); setResetOk(false) }} className="pm-link" style={{ marginTop: 16 }}><ArrowLeft size={14} /> Volver a ingresar</button>
+                </div>
+              ) : (
+                <form onSubmit={recuperar} style={{ display: 'grid', gap: 12 }}>
+                  <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--pm-gris)', margin: 0 }}>Te enviaremos un enlace para recuperar tu contraseña.</p>
+                  <div className="pm-field-wrap"><Mail size={15} /><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Tu correo" className="pm-field" /></div>
+                  {err && <p className="pm-err">{err}</p>}
+                  <button type="submit" disabled={loading} className="pm-btn-gold">{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Enviar enlace'}</button>
+                  <button type="button" onClick={() => { setModo('login'); setErr(null) }} className="pm-link" style={{ justifyContent: 'center' }}><ArrowLeft size={14} /> Volver</button>
+                </form>
+              )
+            ) : (
+              <form onSubmit={entrar} style={{ display: 'grid', gap: 12 }}>
+                <div className="pm-field-wrap"><Mail size={15} /><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Tu correo" className="pm-field" /></div>
+                <div className="pm-field-wrap"><Lock size={15} /><input type="password" required value={pass} onChange={e => setPass(e.target.value)} placeholder="Contraseña" className="pm-field" /></div>
+                {err && <p className="pm-err">{err}</p>}
+                <button type="submit" disabled={loading} className="pm-btn-gold">{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Ingresar'}</button>
+                <button type="button" onClick={() => { setModo('reset'); setErr(null) }} className="pm-link" style={{ justifyContent: 'center', fontSize: 12.5 }}>¿Olvidaste tu contraseña?</button>
+              </form>
+            )}
 
-        <p className="text-center text-xs text-gray-400 mt-4">¿Aún no eres cliente? <a href={t.solicitar} className="underline" style={{ color: t.accent }}>Solicita acceso</a></p>
+            <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--pm-gris)', marginTop: 16 }}>¿Aún no eres cliente? <a href={SOLICITAR[marca]} style={{ color: 'var(--pm-verde)', fontWeight: 700 }}>Solicita acceso</a></p>
+          </div>
+        </div>
       </div>
     </div>
   )

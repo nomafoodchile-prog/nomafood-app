@@ -273,9 +273,9 @@ export async function POST(req: NextRequest) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: 'NOMMA FOOD <noreply@nomafood.cl>', to: [email],
-        subject: `Remuneraciones ${mes} · NOMMA FOOD`,
-        text: `Adjunto el consolidado mensual de asistencia por trabajador para preparar las liquidaciones de sueldo. Período: ${mes}. Enviado desde el sistema NOMMA FOOD.`,
+        from: 'Brotes Asiáticos <noreply@nomafood.cl>', to: [email],
+        subject: `Remuneraciones ${mes} · Brotes Asiáticos`,
+        text: `Adjunto el consolidado mensual de asistencia por trabajador para preparar las liquidaciones de sueldo. Período: ${mes}. Enviado desde el sistema de Brotes Asiáticos.`,
         attachments: csv ? [{ filename: `remuneraciones-${mes}.csv`, content: Buffer.from(csv, 'utf-8').toString('base64') }] : undefined,
       }),
     })

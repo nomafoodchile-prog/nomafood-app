@@ -176,7 +176,7 @@ export default function PedidosMinorista() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-4">
-        {['todas', 'Brotes Asiáticos', 'NOMMA FOOD'].map(m => (
+        {['todas', 'Brotes Asiáticos'].map(m => (
           <button key={m} onClick={() => setMarca(m)} className={`px-3 py-1.5 rounded-full text-sm font-medium ${marca === m ? 'bg-[#1F4D27] text-white' : 'bg-white border text-gray-600'}`}>{m === 'todas' ? 'Todas' : m}</button>
         ))}
         <span className="w-px bg-gray-200 self-stretch mx-1" />

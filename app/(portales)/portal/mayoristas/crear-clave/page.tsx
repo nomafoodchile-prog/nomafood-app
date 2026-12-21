@@ -20,7 +20,7 @@ export default function CrearClave() {
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [ok, setOk] = useState(false)
-  const [marca, setMarca] = useState<'nomma' | 'brotes'>('nomma')
+  const [marca, setMarca] = useState<'nomma' | 'brotes'>('brotes')
   const [token, setToken] = useState<string | null>(null)
 
   useEffect(() => {

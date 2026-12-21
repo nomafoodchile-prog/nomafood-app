@@ -88,7 +88,7 @@ export default function AldeaCentralPage() {
     } catch { alert('Error de conexión.') }
   }
   async function quitarProducto(product_id: string, nombre: string) {
-    if (!confirm(`¿Quitar "${nombre}" del catálogo de Aldea? (no borra el producto maestro)`)) return
+    if (!confirm(`¿Quitar "${nombre}" del catálogo de los locales? (no borra el producto maestro)`)) return
     try {
       const r = await fetch(`/api/central/aldea/catalogo?product_id=${product_id}`, { method: 'DELETE' })
       if (!r.ok) { alert('No se pudo quitar.'); return }
@@ -386,7 +386,7 @@ export default function AldeaCentralPage() {
         rsvLoad ? <div className="py-16 text-center"><Loader2 className="w-6 h-6 text-[#1F4D27] animate-spin mx-auto" /></div>
         : <div className="space-y-4">
           <div className="bg-[#faf7ef] border border-[#e7d4a6] rounded-xl px-4 py-3 text-sm text-[#255A2D]">
-            <b>Reserva Aldea (interno).</b> Stock protegido por SKU. Regla: <b>Disponible = Físico − Comprometido</b> · <b>Reposición = Objetivo − Físico</b>. El cliente solo ve "Disponible".
+            <b>Reserva para los locales (interno).</b> Stock protegido por SKU. Regla: <b>Disponible = Físico − Comprometido</b> · <b>Reposición = Objetivo − Físico</b>. El cliente solo ve "Disponible".
           </div>
           {(rsv.items || []).map((it: any) => {
             const e = EST_RSV[it.estado] || EST_RSV.normal
@@ -424,7 +424,7 @@ export default function AldeaCentralPage() {
               </div>
             )
           })}
-          {(rsv.items || []).length === 0 && <div className="noma-card text-center py-14 text-gray-400 text-sm">No hay productos en el catálogo Aldea.</div>}
+          {(rsv.items || []).length === 0 && <div className="noma-card text-center py-14 text-gray-400 text-sm">No hay productos en el catálogo de los locales.</div>}
         </div>
       )}
 
@@ -432,7 +432,7 @@ export default function AldeaCentralPage() {
         catLoad ? <div className="py-16 text-center"><Loader2 className="w-6 h-6 text-[#1F4D27] animate-spin mx-auto" /></div>
         : <div className="space-y-4">
           <div className="bg-[#faf7ef] border border-[#e7d4a6] rounded-xl px-4 py-3 text-sm text-[#255A2D]">
-            <b>Catálogo exclusivo de Aldea.</b> Estos productos solo los ven las cafeterías Aldea (no el canal mayorista). <b>Disponible</b> = pueden pedir · <b>Próximamente</b> = lo ven pero no pueden pedir.
+            <b>Catálogo exclusivo de los locales Brotes Asian Street.</b> Estos productos solo los ven los locales (no el canal mayorista). <b>Disponible</b> = pueden pedir · <b>Próximamente</b> = lo ven pero no pueden pedir.
           </div>
 
           {/* Agregar producto */}
@@ -471,7 +471,7 @@ export default function AldeaCentralPage() {
           </div>
 
           {/* Lista por categoría */}
-          {cat.productos.length === 0 ? <div className="noma-card text-center py-14 text-gray-400 text-sm">Aún no hay productos en el catálogo Aldea. Agrega el primero arriba.</div>
+          {cat.productos.length === 0 ? <div className="noma-card text-center py-14 text-gray-400 text-sm">Aún no hay productos en el catálogo de los locales. Agrega el primero arriba.</div>
           : cat.categorias.map(c => (
             <div key={c}>
               <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-2 mt-3">{c}</p>
@@ -484,7 +484,7 @@ export default function AldeaCentralPage() {
                     </div>
                     <input type="number" defaultValue={p.precio && p.precio > 0 ? p.precio : ''} onBlur={e => { const v = Number(e.target.value); if (v > 0 && v !== p.precio) editarProducto(p.product_id, { precio: v }) }} placeholder="precio" className={`w-24 border rounded-lg px-2 py-1 text-sm text-right outline-none focus:ring-2 focus:ring-[#307139] ${p.precio && p.precio > 0 ? 'border-gray-200' : 'border-amber-300 bg-amber-50'}`} />
                     <button onClick={() => editarProducto(p.product_id, { disponible: !p.disponible })} className={`text-[10px] font-bold px-2 py-1 rounded-full whitespace-nowrap ${p.disponible ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{p.disponible ? 'Disponible' : 'Próximamente'}</button>
-                    <button onClick={() => quitarProducto(p.product_id, p.nombre)} className="text-gray-300 hover:text-red-500" title="Quitar de Aldea"><Trash2 size={16} /></button>
+                    <button onClick={() => quitarProducto(p.product_id, p.nombre)} className="text-gray-300 hover:text-red-500" title="Quitar del catálogo de los locales"><Trash2 size={16} /></button>
                   </div>
                 ))}
               </div>
@@ -497,7 +497,7 @@ export default function AldeaCentralPage() {
         <div className="grid lg:grid-cols-2 gap-4 items-start">
           {/* Crear usuario */}
           <form onSubmit={crearUsuario} className="noma-card space-y-3">
-            <h3 className="font-bold text-[#1a1a1a] flex items-center gap-2"><UserPlus size={16} className="text-[#307139]" /> Crear usuario Aldea</h3>
+            <h3 className="font-bold text-[#1a1a1a] flex items-center gap-2"><UserPlus size={16} className="text-[#307139]" /> Crear usuario de local</h3>
             {okUser && (
               <div className="bg-green-50 border border-green-100 rounded-xl p-3 text-sm">
                 <p className="text-green-700 font-semibold mb-1">✓ Usuario listo</p>
@@ -531,7 +531,7 @@ export default function AldeaCentralPage() {
 
           {/* Lista de usuarios */}
           <div className="noma-card !p-0 overflow-hidden">
-            <div className="p-4 border-b border-gray-100"><h3 className="font-bold text-[#1a1a1a] text-sm">Usuarios de Aldea</h3></div>
+            <div className="p-4 border-b border-gray-100"><h3 className="font-bold text-[#1a1a1a] text-sm">Usuarios de los locales</h3></div>
             {usrLoad ? <div className="py-10 text-center"><Loader2 className="w-5 h-5 text-[#1F4D27] animate-spin mx-auto" /></div>
               : usuarios.length === 0 ? <p className="p-4 text-sm text-gray-400">Aún no hay usuarios.</p>
               : <div className="divide-y divide-gray-50">
@@ -567,7 +567,7 @@ export default function AldeaCentralPage() {
           </form>
 
           <div className="noma-card !p-0 overflow-hidden">
-            <div className="p-4 border-b border-gray-100"><h3 className="font-bold text-[#1a1a1a] text-sm">Facturas de Aldea</h3></div>
+            <div className="p-4 border-b border-gray-100"><h3 className="font-bold text-[#1a1a1a] text-sm">Facturas de los locales</h3></div>
             {factLoad ? <div className="py-10 text-center"><Loader2 className="w-5 h-5 text-[#1F4D27] animate-spin mx-auto" /></div>
               : facts.length === 0 ? <p className="p-4 text-sm text-gray-400">Aún no hay facturas.</p>
               : <div className="divide-y divide-gray-50">

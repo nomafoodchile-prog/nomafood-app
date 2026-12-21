@@ -129,7 +129,7 @@ export default function ChoferDashboard() {
   return (
     <div>
       <div className="bg-[#1b2a4a] text-white px-5 pt-5 pb-4 flex items-center justify-between">
-        <span className="flex items-center gap-2"><Sprout className="w-6 h-6 text-[#c9a24e]" /><span className="text-sm font-semibold tracking-wide">NOMMA FOOD</span></span>
+        <span className="flex items-center gap-2"><Sprout className="w-6 h-6 text-[#c9a24e]" /><span className="text-sm font-semibold tracking-wide">BROTES ASIÁTICOS</span></span>
         <Bell className="w-5 h-5 text-white/70" />
       </div>
 

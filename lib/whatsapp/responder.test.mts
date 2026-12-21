@@ -81,6 +81,22 @@ test('clasificar: saludo corto', () => {
   assert.equal(clasificar('hola'), 'saludo')
 })
 
+test('saludo → la asistente se presenta por su nombre y da la bienvenida a Brotes', () => {
+  const r = responderPorReglas('hola buenas tardes')
+  assert.equal(r.intencion, 'saludo')
+  assert.equal(r.derivarHumano, false)
+  assert.match(r.texto, /Brotes Bot/) // nombre por defecto de la asistente
+  assert.match(r.texto, /Brotes Asiáticos/)
+})
+
+test('productos/cómo comprar → califica canal (consumo propio o negocio/mayorista)', () => {
+  const r = responderPorReglas('quiero saber precios de sus productos')
+  assert.equal(r.intencion, 'productos')
+  assert.equal(r.derivarHumano, false)
+  assert.match(r.texto.toLowerCase(), /consumo propio/)
+  assert.match(r.texto.toLowerCase(), /negocio|mayorista/)
+})
+
 test('generarRespuesta sin apiKey cae a reglas (gasto $0, offline)', async () => {
   const r = await generarRespuesta('¿hacen despacho?', { apiKey: undefined })
   assert.equal(r.fuente, 'reglas')

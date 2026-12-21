@@ -17,13 +17,13 @@ function ConfirmacionInner() {
   const search = useSearchParams()
   const router = useRouter()
   const [estado, setEstado] = useState<Estado>('verificando')
-  const [marcaKey, setMarcaKey] = useState<'nomma' | 'brotes'>('nomma')
+  const [marcaKey, setMarcaKey] = useState<'nomma' | 'brotes'>('brotes')
 
   useEffect(() => {
     let cancel = false
     if (params?.token) {
       supabase.from('mayoristas').select('marca').eq('token', params.token).maybeSingle()
-        .then(({ data }) => { if (!cancel && (data as { marca?: string } | null)?.marca === 'Brotes Asiáticos') setMarcaKey('brotes') })
+        .then(({ data }) => { if (!cancel && (data as { marca?: string } | null)?.marca === 'NOMMA FOOD') setMarcaKey('nomma') })
     }
     return () => { cancel = true }
   }, [params?.token])

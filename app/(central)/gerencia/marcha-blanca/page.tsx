@@ -487,7 +487,7 @@ export default function MarchaBlancoPage() {
           <Zap size={20} className="text-[#307139]" />
           <h1 className="text-xl font-bold text-[#1F4D27]">Marcha Blanca / Estado de Implementación</h1>
         </div>
-        <p className="text-sm text-gray-500">Centro de control de lanzamiento — Noma Food Sistema Operacional</p>
+        <p className="text-sm text-gray-500">Centro de control de lanzamiento — Brotes Asiáticos · Sistema Operacional</p>
       </div>
 
       {/* INTERRUPTOR DE PEDIDOS */}
@@ -762,7 +762,7 @@ export default function MarchaBlancoPage() {
 
       {/* FOOTER */}
       <div className="text-center text-xs text-gray-400 pb-4">
-        <p>Noma Food Sistema Operacional · Marcha Blanca Dashboard · Última actualización: julio 2026</p>
+        <p>Brotes Asiáticos · Sistema Operacional · Marcha Blanca Dashboard · Última actualización: julio 2026</p>
         <p className="mt-1">Avance general: {overallPct}% · {MODULOS.length} módulos · {INTEGRACIONES.length} integraciones</p>
       </div>
     </div>

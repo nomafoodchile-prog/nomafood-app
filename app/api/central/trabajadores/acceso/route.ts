@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 const ADMIN_ROLES = ['SuperAdmin', 'Administracion', 'Gerencia']
 
-function genPass() { return 'nomma' + Math.floor(1000 + Math.random() * 9000) }
+function genPass() { return 'brotes' + Math.floor(1000 + Math.random() * 9000) }
 
 async function requireAdmin() {
   const { data: { user } } = await getServerSupabase().auth.getUser()

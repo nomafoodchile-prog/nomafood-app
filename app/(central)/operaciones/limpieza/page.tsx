@@ -35,7 +35,7 @@ function printProc(area: string, t: Tarea) {
     <div class="meta">Limpieza &middot; Área: ${area} &middot; Recurrencia: ${recLabel(t.recurrencia)}</div>
     <p><span class="t">Tiempo estimado: ${t.tiempo_estimado_min ? t.tiempo_estimado_min + ' min' : '—'}</span></p>
     <h3>Paso a paso</h3><ol>${pasos || '<li>(Sin pasos registrados)</li>'}</ol>
-    <div class="foot">NOMMA FOOD &middot; Procedimiento de limpieza &middot; Firma responsable: ____________________</div>
+    <div class="foot">BROTES ASIÁTICOS &middot; Procedimiento de limpieza &middot; Firma responsable: ____________________</div>
   </body></html>`)
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300)
 }

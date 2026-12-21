@@ -1,4 +1,4 @@
-// Datos bancarios de NOMMA FOOD para pago por transferencia.
+// Datos bancarios de Brotes Asiáticos (Alma Libre Grupo SpA) para pago por transferencia.
 // Se muestran al cliente en el checkout cuando elige "Transferencia bancaria".
 // Editar aquí si cambian los datos.
 export const DATOS_TRANSFERENCIA = {

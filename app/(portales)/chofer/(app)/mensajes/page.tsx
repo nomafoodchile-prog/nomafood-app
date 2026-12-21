@@ -74,7 +74,7 @@ export default function MensajesPage() {
                   <span className="w-9 h-9 rounded-full bg-[#eef1f6] flex items-center justify-center flex-shrink-0"><Icon className="w-4 h-4 text-[#c9a24e]" /></span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-xs font-semibold text-[#1b2a4a]">Central Nomma</span>
+                      <span className="text-xs font-semibold text-[#1b2a4a]">Central Brotes</span>
                       <span className="text-[11px] text-gray-400">{cuando(m.created_at)}</span>
                     </div>
                     <p className="text-sm text-gray-700">{m.texto}</p>

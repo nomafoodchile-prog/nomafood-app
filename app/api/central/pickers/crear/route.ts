@@ -11,7 +11,7 @@ function slug(s: string) {
   return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 24) || 'picker'
 }
-function genPass() { return 'nomma' + Math.floor(1000 + Math.random() * 9000) }
+function genPass() { return 'brotes' + Math.floor(1000 + Math.random() * 9000) }
 
 // POST /api/central/pickers/crear
 // Un picker es un trabajador de rol "Armado": usuario Auth + profiles(role Armado) + operarios.
