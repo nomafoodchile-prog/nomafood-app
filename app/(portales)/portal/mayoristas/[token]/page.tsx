@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, type CSSProperties } from 'r
 import {
   ShoppingCart, Package, Plus, Minus, Trash2, CheckCircle2, AlertCircle, Clock,
   RefreshCw, CreditCard, ClipboardList, Search, MapPin, Loader2, Pencil, WifiOff,
-  ChevronDown, ChevronUp, Star, X, Gift,
+  ChevronDown, ChevronUp, Star, X, Gift, MessageCircle,
 } from 'lucide-react'
 import { PALETA, PM_CSS } from '@/lib/portal/brand'
 
@@ -323,6 +323,10 @@ export default function PortalMayoristas({ params }: { params: { token: string }
   const ptsFaltan  = Math.max(0, META_CANJE - ptsDisp)
   const ptsPct     = Math.min(100, Math.round((ptsDisp / META_CANJE) * 100))
   const nfmt       = (n: number) => new Intl.NumberFormat('es-CL').format(Math.round(n))
+  // WhatsApp → agente Brotes. El texto identifica al cliente como MAYORISTA (del portal),
+  // para que el cerebro sepa responderle distinto a los minoristas de la web.
+  const waText = encodeURIComponent(`Hola 🌱 Soy ${mayorista?.empresa || mayorista?.nombre || 'un cliente'} (cliente MAYORISTA del portal Brotes) y tengo una consulta:`)
+  const waHref = `https://wa.me/56920148319?text=${waText}`
 
   /* ── Checkout ── */
   const submitOrder = async () => {
@@ -962,6 +966,13 @@ export default function PortalMayoristas({ params }: { params: { token: string }
         </div>
       )}
 
+      {!showCart && !showCheckout && !orderSuccess && (
+        <a className="pm-wa" href={waHref} target="_blank" rel="noopener noreferrer" aria-label="Escríbele a nuestro agente Brotes por WhatsApp">
+          <span className="ico"><MessageCircle className="w-4 h-4" /></span>
+          <span className="lb">¿Dudas? Pregúntale a <b>Brotes</b></span>
+        </a>
+      )}
+
       {showWelcome && beneficios?.cliente_nuevo && (
         <div className="pm-modal-scrim" onClick={() => setShowWelcome(false)}>
           <div className="pm-modal" onClick={e => e.stopPropagation()}>
@@ -969,7 +980,8 @@ export default function PortalMayoristas({ params }: { params: { token: string }
               <button className="pm-modal-x" onClick={() => setShowWelcome(false)} aria-label="Cerrar"><X className="w-4 h-4" /></button>
               <span className="wm" aria-hidden>%</span>
               <p className="pm-modal-badge">Bienvenido · Primera compra</p>
-              <p className="pm-modal-big">−{beneficios.cupon_pct}%</p>
+              <p className="pm-modal-big">{beneficios.cupon_pct}%</p>
+              <p className="pm-modal-sub">de descuento</p>
             </div>
             <div className="pm-modal-body">
               <p>Tu <b>cupón de {beneficios.cupon_pct}% en tu primera compra</b> ya está activo. Se aplica solo al confirmar tu pedido — arma tu carrito y aprovéchalo. 🌱</p>

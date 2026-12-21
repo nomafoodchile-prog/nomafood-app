@@ -227,10 +227,18 @@ export const PM_CSS = `
 .pm-modal-head{background:linear-gradient(135deg,var(--pm-pino2),var(--pm-pino));color:#fff;padding:22px 22px 18px;text-align:center;position:relative}
 .pm-modal-head .wm{position:absolute;right:10px;bottom:-6px;font-size:84px;line-height:1;color:rgba(224,192,121,.12);font-weight:900}
 .pm-modal-badge{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--pm-oro2);font-weight:800;margin:0}
-.pm-modal-big{font-family:"Archivo",sans-serif;font-weight:900;font-stretch:88%;font-size:40px;color:#fff;margin:4px 0 0;line-height:1}
+.pm-modal-big{font-family:"Archivo",sans-serif;font-weight:800;font-size:52px;color:#fff;margin:6px 0 0;line-height:1;letter-spacing:-.01em}
+.pm-modal-sub{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--pm-oro2);font-weight:700;margin:4px 0 0}
 .pm-modal-body{padding:20px 22px 22px;text-align:center}
 .pm-modal-body p{color:var(--pm-gris);font-size:14px;line-height:1.5;margin:0 0 16px}
 .pm-modal-x{position:absolute;top:10px;right:12px;background:rgba(255,255,255,.12);border:none;color:#fff;width:28px;height:28px;border-radius:999px;cursor:pointer;display:grid;place-items:center;z-index:2}
 @keyframes pmFade{from{opacity:0}to{opacity:1}}
 @keyframes pmPop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+/* botón flotante de WhatsApp → agente Brotes */
+.pm-wa{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(86px + env(safe-area-inset-bottom));z-index:55;display:inline-flex;align-items:center;gap:9px;background:#25d366;color:#0b3d24;border:none;border-radius:999px;padding:11px 16px 11px 13px;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;text-decoration:none;box-shadow:0 10px 26px -10px rgba(7,61,36,.6)}
+.pm-wa:hover{background:#1fbd5a}
+.pm-wa .ico{display:grid;place-items:center;width:26px;height:26px;border-radius:999px;background:#fff;color:#25d366;flex:none}
+.pm-wa .lb{max-width:200px;line-height:1.15}
+@media(min-width:1024px){.pm-wa{bottom:calc(22px + env(safe-area-inset-bottom))}}
+@media(max-width:380px){.pm-wa .lb{display:none}.pm-wa{padding:12px}}
 `
