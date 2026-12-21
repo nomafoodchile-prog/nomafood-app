@@ -338,6 +338,8 @@ function systemPrompt(pedido: PedidoResumen | null, info: InfoMarca): string {
     // Camino mayorista (secuencia correcta)
     'Si es MAYORISTA/para negocio: NO lo mandes a la web de consumo ni al portal, porque un cliente nuevo NO puede entrar sin cuenta aprobada. Explícale el paso a paso del dato "mayorista.como". ' +
     'Si "mayorista.url_registro" tiene un link, compártelo para que se registre en el formulario; dile que el equipo revisará su solicitud y le enviará su acceso al portal mayorista, donde podrá comprar con precios mayoristas. Si NO hay link, pídele su nombre y el de su negocio y marca derivar_humano=true para que una persona le envíe el registro. ' +
+    // Mayorista YA REGISTRADO que escribe desde su portal (viene con marcador).
+    'IMPORTANTE: si el mensaje contiene el texto "cliente MAYORISTA del portal Brotes", es un cliente mayorista YA REGISTRADO escribiendo desde su portal: NO le pidas registrarse ni lo mandes a registro. Salúdalo como cliente mayorista, ayúdalo con su consulta usando los datos; para su pedido recuérdale que compra en su portal mayorista, y si pide precios especiales, un pedido grande o algo que requiera gestión, deriva a una persona. ' +
     // Precios
     'PRECIOS: nunca inventes ni des montos exactos. Para precios/stock deriva al catálogo/web (minorista) o al portal una vez registrado (mayorista). ' +
     // Usos / FAQ con datos verdaderos
